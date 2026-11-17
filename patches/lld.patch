@@ -1,0 +1,1673 @@
+--- a/lld/Common/ErrorHandler.cpp
++++ b/lld/Common/ErrorHandler.cpp
+@@ -10,8 +10,6 @@
+ 
+ #include "lld/Common/CommonLinkerContext.h"
+ #include "llvm/ADT/Twine.h"
+-#include "llvm/IR/DiagnosticInfo.h"
+-#include "llvm/IR/DiagnosticPrinter.h"
+ #include "llvm/Support/CrashRecoveryContext.h"
+ #include "llvm/Support/ManagedStatic.h"
+ #include "llvm/Support/Process.h"
+@@ -108,32 +106,6 @@
+   llvm::sys::Process::Exit(val, /*NoCleanup=*/true);
+ }
+ 
+-void lld::diagnosticHandler(const DiagnosticInfo &di) {
+-  SmallString<128> s;
+-  raw_svector_ostream os(s);
+-  DiagnosticPrinterRawOStream dp(os);
+-
+-  // For an inline asm diagnostic, prepend the module name to get something like
+-  // "$module <inline asm>:1:5: ".
+-  if (auto *dism = dyn_cast<DiagnosticInfoSrcMgr>(&di))
+-    if (dism->isInlineAsmDiag())
+-      os << dism->getModuleName() << ' ';
+-
+-  di.print(dp);
+-  switch (di.getSeverity()) {
+-  case DS_Error:
+-    error(s);
+-    break;
+-  case DS_Warning:
+-    warn(s);
+-    break;
+-  case DS_Remark:
+-  case DS_Note:
+-    message(s);
+-    break;
+-  }
+-}
+-
+ void lld::checkError(Error e) {
+   handleAllErrors(std::move(e),
+                   [&](ErrorInfoBase &eib) { error(eib.message()); });
+--- a/lld/ELF/Config.h
++++ b/lld/ELF/Config.h
+@@ -21,7 +21,6 @@
+ #include "llvm/ADT/StringSet.h"
+ #include "llvm/BinaryFormat/ELF.h"
+ #include "llvm/Option/ArgList.h"
+-#include "llvm/Support/CachePruning.h"
+ #include "llvm/Support/CodeGen.h"
+ #include "llvm/Support/Compiler.h"
+ #include "llvm/Support/Compression.h"
+@@ -29,6 +28,7 @@
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/GlobPattern.h"
+ #include "llvm/Support/LibraryOptionsContext.h"
++#include "llvm/Support/MemoryBufferRef.h"
+ #include "llvm/Support/TarWriter.h"
+ #include <atomic>
+ #include <memory>
+@@ -40,7 +40,6 @@
+ 
+ class InputFile;
+ class BinaryFile;
+-class BitcodeFile;
+ class ELFFileBase;
+ class SharedFile;
+ class InputSectionBase;
+@@ -49,7 +48,6 @@
+ class Undefined;
+ class Symbol;
+ class SymbolTable;
+-class BitcodeCompiler;
+ class OutputSection;
+ class LinkerScript;
+ class TargetInfo;
+@@ -140,9 +138,6 @@
+ // For -z *stack
+ enum class GnuStackKind { None, Exec, NoExec };
+ 
+-// For --lto=
+-enum LtoKind : uint8_t {UnifiedThin, UnifiedRegular, Default};
+-
+ // For -z gcs=
+ enum class GcsPolicy { Implicit, Never, Always };
+ 
+@@ -189,7 +184,7 @@
+ 
+ // Deferred file-load job: one per input, expanded by loadFiles().
+ struct LoadJob {
+-  enum Kind : uint8_t { Obj, Bitcode, Archive, Shared, Binary };
++  enum Kind : uint8_t { Obj, Archive, Shared, Binary };
+   llvm::MemoryBufferRef mbref;
+   llvm::StringRef path;
+   Kind kind;
+@@ -217,9 +212,7 @@
+   void createFiles(llvm::opt::InputArgList &args);
+   void loadFiles();
+   void inferMachineType();
+-  void waitForLTOCleanup();
+   template <class ELFT> void link(llvm::opt::InputArgList &args);
+-  template <class ELFT> void compileBitcodeFiles(bool skipLinkedOutput);
+   // True if we are in --whole-archive and --no-whole-archive.
+   bool inWholeArchive = false;
+ 
+@@ -230,8 +223,7 @@
+   bool deferLoad = false;
+   SmallVector<LoadJob, 0> loadJobs;
+ 
+-  std::unique_ptr<BitcodeCompiler> lto;
+-  SmallVector<std::unique_ptr<InputFile>, 0> files, ltoObjectFiles;
++  SmallVector<std::unique_ptr<InputFile>, 0> files;
+ 
+ public:
+   // See InputFile::groupId.
+@@ -248,37 +240,23 @@
+ struct Config {
+   uint8_t osabi = 0;
+   uint32_t andFeatures = 0;
+-  llvm::CachePruningPolicy thinLTOCachePolicy;
+   llvm::SetVector<llvm::CachedHashString> dependencyFiles; // for --dependency-file
+   llvm::StringMap<uint64_t> sectionStartMap;
+   llvm::StringRef bfdname;
+   llvm::StringRef chroot;
+   llvm::StringRef dependencyFile;
+-  llvm::StringRef dwoDir;
+   llvm::StringRef dynamicLinker;
+   llvm::StringRef entry;
+   llvm::StringRef emulation;
+   llvm::StringRef fini;
+   llvm::StringRef init;
+-  llvm::StringRef ltoAAPipeline;
+-  llvm::StringRef ltoCSProfileFile;
+-  llvm::StringRef ltoNewPmPasses;
+-  llvm::StringRef ltoObjPath;
+-  llvm::StringRef ltoSampleProfile;
+   llvm::StringRef mapFile;
+   llvm::StringRef outputFile;
+-  llvm::StringRef optRemarksFilename;
+-  std::optional<uint64_t> optRemarksHotnessThreshold = 0;
+-  llvm::StringRef optRemarksPasses;
+-  llvm::StringRef optRemarksFormat;
+-  llvm::StringRef optStatsFilename;
+   llvm::StringRef progName;
+   llvm::StringRef printArchiveStats;
+   llvm::StringRef printSymbolOrder;
+   llvm::StringRef soName;
+   llvm::StringRef sysroot;
+-  llvm::StringRef thinLTOCacheDir;
+-  llvm::StringRef thinLTOIndexOnlyArg;
+   llvm::StringRef whyExtract;
+   llvm::SmallVector<llvm::GlobPattern, 0> whyLive;
+   llvm::StringRef cmseInputLib;
+@@ -294,30 +272,16 @@
+   ReportPolicy zZicfilpUnlabeledReport = ReportPolicy::None;
+   ReportPolicy zZicfilpFuncSigReport = ReportPolicy::None;
+   ReportPolicy zZicfissReport = ReportPolicy::None;
+-  bool ltoBBAddrMap;
+-  llvm::StringRef ltoBasicBlockSections;
+-  std::pair<llvm::StringRef, llvm::StringRef> thinLTOObjectSuffixReplace;
+-  llvm::StringRef thinLTOPrefixReplaceOld;
+-  llvm::StringRef thinLTOPrefixReplaceNew;
+-  llvm::StringRef thinLTOPrefixReplaceNativeObject;
+   std::string rpath;
+   llvm::SmallVector<VersionDefinition, 0> versionDefinitions;
+   std::optional<llvm::DenseSet<llvm::StringRef>> retainSymbols;
+   llvm::SmallVector<llvm::StringRef, 0> auxiliaryList;
+   llvm::SmallVector<llvm::StringRef, 0> filterList;
+-  llvm::SmallVector<llvm::StringRef, 0> passPlugins;
+   llvm::SmallVector<llvm::StringRef, 0> searchPaths;
+   llvm::SmallVector<llvm::StringRef, 0> symbolOrderingFile;
+-  llvm::SmallVector<llvm::StringRef, 0> thinLTOModulesToCompile;
+-  llvm::StringRef dtltoDistributor;
+-  llvm::SmallVector<llvm::StringRef, 0> dtltoDistributorArgs;
+-  llvm::StringRef dtltoCompiler;
+-  llvm::SmallVector<llvm::StringRef, 0> dtltoCompilerPrependArgs;
+-  llvm::SmallVector<llvm::StringRef, 0> dtltoCompilerArgs;
+   llvm::SmallVector<llvm::StringRef, 0> undefined;
+   llvm::SmallVector<SymbolVersion, 0> dynamicList;
+   llvm::SmallVector<uint8_t, 0> buildIdVector;
+-  llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;
+   llvm::cl::LibraryOptionsContext libraryOptions;
+   llvm::MapVector<std::pair<const InputSectionBase *, const InputSectionBase *>,
+                   uint64_t>
+@@ -356,9 +320,7 @@
+   bool debugNames;
+   bool demangle = true;
+   bool dependentLibraries;
+-  bool disableVerify;
+   bool ehFrameHdr;
+-  bool emitLLVM;
+   bool emitRelocs;
+   bool enableNewDtags;
+   bool enableNonContiguousRegions;
+@@ -373,13 +335,6 @@
+   bool gnuUnique;
+   bool ignoreDataAddressEquality;
+   bool ignoreFunctionAddressEquality;
+-  bool ltoCSProfileGenerate;
+-  bool ltoPGOWarnMismatch;
+-  bool ltoDebugPassManager;
+-  bool ltoEmitAsm;
+-  bool ltoUniqueBasicBlockSectionNames;
+-  bool ltoValidateAllVtablesHaveTypeInfos;
+-  bool ltoWholeProgramVisibility;
+   bool mergeArmExidx;
+   bool mipsN32Abi = false;
+   bool mmapOutputFile;
+@@ -391,7 +346,6 @@
+   bool optEB = false;
+   bool optEL = false;
+   bool optimizeBBJumps;
+-  bool optRemarksWithHotness;
+   bool picThunk;
+   bool pie;
+   llvm::StringRef printGcSections;
+@@ -405,7 +359,6 @@
+   bool resolveGroups;
+   bool relrGlibc = false;
+   bool relrPackDynRelocs = false;
+-  llvm::DenseSet<llvm::StringRef> saveTempsArgs;
+   llvm::SmallVector<std::pair<llvm::GlobPattern, uint32_t>, 0> shuffleSections;
+   bool singleRoRx;
+   bool singleXoRx;
+@@ -415,9 +368,6 @@
+   bool sysvHash = false;
+   bool target1Rel;
+   bool trace;
+-  bool thinLTOEmitImportsFiles;
+-  bool thinLTOEmitIndexFiles;
+-  bool thinLTOIndexOnly;
+   bool timeTraceEnabled;
+   bool tocOptimize;
+   bool pcRelOptimize;
+@@ -483,11 +433,7 @@
+   uint64_t maxPageSize;
+   uint64_t mipsGotSize;
+   uint64_t zStackSize;
+-  unsigned ltoPartitions;
+-  unsigned ltoo;
+-  llvm::CodeGenOptLevel ltoCgo;
+   unsigned optimize;
+-  StringRef thinLTOJobs;
+   unsigned timeTraceGranularity;
+   int32_t splitStackAdjustSize;
+   SmallVector<uint8_t, 0> packageMetadata;
+@@ -560,9 +506,6 @@
+   // Whether to emit the Android-specific legacy memtag note.
+   bool memtagAndroidNote;
+ 
+-  // When using a unified pre-link LTO pipeline, specify the backend LTO mode.
+-  LtoKind ltoKind = LtoKind::Default;
+-
+   unsigned threadCount;
+ 
+   // If an input file equals a key, remap it to the value.
+@@ -725,8 +668,6 @@
+   SmallVector<ELFFileBase *, 0> objectFiles;
+   SmallVector<SharedFile *, 0> sharedFiles;
+   SmallVector<BinaryFile *, 0> binaryFiles;
+-  SmallVector<BitcodeFile *, 0> bitcodeFiles;
+-  SmallVector<BitcodeFile *, 0> lazyBitcodeFiles;
+   SmallVector<InputSectionBase *, 0> inputSections;
+   SmallVector<EhInputSection *, 0> ehInputSections;
+ 
+@@ -763,9 +704,6 @@
+   std::atomic<bool> hasTlsIe{false};
+   // True if we need to reserve two .got entries for local-dynamic TLS model.
+   std::atomic<bool> needsTlsLd{false};
+-  // True if all native vtable symbols have corresponding type info symbols
+-  // during LTO.
+-  bool ltoAllVtablesHaveTypeInfos = false;
+   // Number of Vernaux entries (needed shared object names).
+   uint32_t vernauxNum = 0;
+ 
+--- a/lld/ELF/Driver.cpp
++++ b/lld/ELF/Driver.cpp
+@@ -27,7 +27,6 @@
+ #include "ICF.h"
+ #include "InputFiles.h"
+ #include "InputSection.h"
+-#include "LTO.h"
+ #include "LinkerScript.h"
+ #include "MarkLive.h"
+ #include "OutputSections.h"
+@@ -43,17 +42,13 @@
+ #include "lld/Common/Memory.h"
+ #include "lld/Common/Parallel.h"
+ #include "lld/Common/Strings.h"
+-#include "lld/Common/TargetOptionsCommandFlags.h"
+ #include "lld/Common/Version.h"
+ #include "llvm/ADT/STLExtras.h"
+ #include "llvm/ADT/SetVector.h"
+ #include "llvm/ADT/StringExtras.h"
+ #include "llvm/ADT/StringSwitch.h"
+ #include "llvm/Config/llvm-config.h"
+-#include "llvm/LTO/LTO.h"
+ #include "llvm/Object/Archive.h"
+-#include "llvm/Object/IRObjectFile.h"
+-#include "llvm/Remarks/HotnessThresholdParser.h"
+ #include "llvm/Support/CommandLine.h"
+ #include "llvm/Support/Compression.h"
+ #include "llvm/Support/FileSystem.h"
+@@ -63,7 +58,6 @@
+ #include "llvm/Support/Path.h"
+ #include "llvm/Support/SaveAndRestore.h"
+ #include "llvm/Support/TarWriter.h"
+-#include "llvm/Support/TargetSelect.h"
+ #include "llvm/Support/TimeProfiler.h"
+ #include "llvm/Support/raw_ostream.h"
+ #include <cstdlib>
+@@ -250,8 +244,8 @@
+       kind = LoadJob::Obj;
+       break;
+     case file_magic::bitcode:
+-      kind = LoadJob::Bitcode;
+-      break;
++      Err(ctx) << path << ": LLVM bitcode is not supported (LTO is disabled)";
++      return;
+     case file_magic::elf_shared_object:
+       if (ctx.arg.isStatic) {
+         Err(ctx) << "attempted static link of dynamic object " << path;
+@@ -295,17 +289,6 @@
+                 {name});
+ }
+ 
+-// This function is called on startup. We need this for LTO since
+-// LTO calls LLVM functions to compile bitcode files to native code.
+-// Technically this can be delayed until we read bitcode files, but
+-// we don't bother to do lazily because the initialization is fast.
+-static void initLLVM() {
+-  InitializeAllTargets();
+-  InitializeAllTargetMCs();
+-  InitializeAllAsmPrinters();
+-  InitializeAllAsmParsers();
+-}
+-
+ // Some command line options or some combinations of them are not allowed.
+ // This function checks for such errors.
+ static void checkOptions(Ctx &ctx) {
+@@ -404,10 +387,6 @@
+       ErrAlways(ctx) << "-z mark-plt requires -z rela";
+   }
+ 
+-  if (ctx.arg.emachine == EM_CUDA && !ctx.arg.ltoEmitAsm && !ctx.arg.emitLLVM)
+-    ErrAlways(ctx) << "CUDA input is only supported with --lto-emit-asm or "
+-                      "--lto-emit-llvm";
+-
+   if (ctx.arg.pie && ctx.arg.shared)
+     ErrAlways(ctx) << "-shared and -pie may not be used together";
+ 
+@@ -628,17 +607,8 @@
+       Warn(ctx) << "unknown -z value '" << StringRef(arg->getValue()) << "'";
+ }
+ 
+-constexpr const char *saveTempsValues[] = {
+-    "resolution", "preopt",     "promote", "internalize",  "import",
+-    "opt",        "precodegen", "prelink", "combinedindex"};
+-
+ LinkerDriver::LinkerDriver(Ctx &ctx) : ctx(ctx) {}
+ 
+-void LinkerDriver::waitForLTOCleanup() {
+-  if (lto)
+-    lto->waitForLTOCleanup();
+-}
+-
+ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
+   ELFOptTable parser;
+   opt::InputArgList args = parser.parse(ctx, argsArr.slice(1));
+@@ -683,15 +653,11 @@
+       ctx.tar = std::move(*errOrWriter);
+       ctx.tar->append("response.txt", createResponseFile(args));
+       ctx.tar->append("version.txt", getLLDVersion() + "\n");
+-      StringRef ltoSampleProfile = args.getLastArgValue(OPT_lto_sample_profile);
+-      if (!ltoSampleProfile.empty())
+-        readFile(ctx, ltoSampleProfile);
+     } else {
+       ErrAlways(ctx) << "--reproduce: " << errOrWriter.takeError();
+     }
+   }
+ 
+-  initLLVM();
+   readConfigs(ctx, args);
+   checkZOptions(ctx, args);
+ 
+@@ -722,10 +688,6 @@
+     invokeELFT(link, args);
+   }
+ 
+-  // LTO cleanup may create time trace events. Wait for it to complete before
+-  // writing the time trace data.
+-  waitForLTOCleanup();
+-
+   if (ctx.arg.timeTraceEnabled) {
+     checkError(ctx.e, timeTraceProfilerWrite(
+                           args.getLastArgValue(OPT_time_trace_eq).str(),
+@@ -1109,69 +1071,6 @@
+   }
+ }
+ 
+-template <class ELFT>
+-static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
+-                                               opt::InputArgList &args) {
+-  DenseSet<StringRef> typeInfoSymbols;
+-  SmallSetVector<StringRef, 0> vtableSymbols;
+-  auto processVtableAndTypeInfoSymbols = [&](StringRef name) {
+-    if (name.consume_front("_ZTI"))
+-      typeInfoSymbols.insert(name);
+-    else if (name.consume_front("_ZTV"))
+-      vtableSymbols.insert(name);
+-  };
+-
+-  // Examine all native symbol tables.
+-  for (ELFFileBase *f : ctx.objectFiles) {
+-    using Elf_Sym = typename ELFT::Sym;
+-    for (const Elf_Sym &s : f->template getGlobalELFSyms<ELFT>()) {
+-      if (s.st_shndx != SHN_UNDEF) {
+-        StringRef name = check(s.getName(f->getStringTable()));
+-        processVtableAndTypeInfoSymbols(name);
+-      }
+-    }
+-  }
+-
+-  for (SharedFile *f : ctx.sharedFiles) {
+-    using Elf_Sym = typename ELFT::Sym;
+-    for (const Elf_Sym &s : f->template getELFSyms<ELFT>()) {
+-      if (s.st_shndx != SHN_UNDEF) {
+-        StringRef name = check(s.getName(f->getStringTable()));
+-        processVtableAndTypeInfoSymbols(name);
+-      }
+-    }
+-  }
+-
+-  SmallSetVector<StringRef, 0> vtableSymbolsWithNoRTTI;
+-  for (StringRef s : vtableSymbols)
+-    if (!typeInfoSymbols.contains(s))
+-      vtableSymbolsWithNoRTTI.insert(s);
+-
+-  // Remove known safe symbols.
+-  for (auto *arg : args.filtered(OPT_lto_known_safe_vtables)) {
+-    StringRef knownSafeName = arg->getValue();
+-    if (!knownSafeName.consume_front("_ZTV"))
+-      ErrAlways(ctx)
+-          << "--lto-known-safe-vtables=: expected symbol to start with _ZTV, "
+-             "but got "
+-          << knownSafeName;
+-    Expected<GlobPattern> pat = GlobPattern::create(knownSafeName);
+-    if (!pat)
+-      ErrAlways(ctx) << "--lto-known-safe-vtables=: " << pat.takeError();
+-    vtableSymbolsWithNoRTTI.remove_if(
+-        [&](StringRef s) { return pat->match(s); });
+-  }
+-
+-  ctx.ltoAllVtablesHaveTypeInfos = vtableSymbolsWithNoRTTI.empty();
+-  // Check for unmatched RTTI symbols
+-  for (StringRef s : vtableSymbolsWithNoRTTI) {
+-    Msg(ctx) << "--lto-validate-all-vtables-have-type-infos: RTTI missing for "
+-                "vtable "
+-                "_ZTV"
+-             << s << ", --lto-whole-program-visibility disabled";
+-  }
+-}
+-
+ static CGProfileSortKind getCGProfileSortKind(Ctx &ctx,
+                                               opt::InputArgList &args) {
+   StringRef s = args.getLastArgValue(OPT_call_graph_profile_sort, "cdsort");
+@@ -1295,34 +1194,6 @@
+   return type;
+ }
+ 
+-static StringRef getAliasSpelling(opt::Arg *arg) {
+-  if (const opt::Arg *alias = arg->getAlias())
+-    return alias->getSpelling();
+-  return arg->getSpelling();
+-}
+-
+-static std::pair<StringRef, StringRef>
+-getOldNewOptions(Ctx &ctx, opt::InputArgList &args, unsigned id) {
+-  auto *arg = args.getLastArg(id);
+-  if (!arg)
+-    return {"", ""};
+-
+-  StringRef s = arg->getValue();
+-  std::pair<StringRef, StringRef> ret = s.split(';');
+-  if (ret.second.empty())
+-    ErrAlways(ctx) << getAliasSpelling(arg)
+-                   << " expects 'old;new' format, but got " << s;
+-  return ret;
+-}
+-
+-// Parse options of the form "old;new[;extra]".
+-static std::tuple<StringRef, StringRef, StringRef>
+-getOldNewOptionsExtra(Ctx &ctx, opt::InputArgList &args, unsigned id) {
+-  auto [oldDir, second] = getOldNewOptions(ctx, args, id);
+-  auto [newDir, extraDir] = second.split(';');
+-  return {oldDir, newDir, extraDir};
+-}
+-
+ // Parse the symbol ordering file and warn for any duplicate entries.
+ static SmallVector<StringRef, 0> getSymbolOrderingFile(Ctx &ctx,
+                                                        MemoryBufferRef mb) {
+@@ -1360,10 +1231,7 @@
+   raw_string_ostream os(err);
+ 
+   const char *argv[] = {ctx.arg.progName.data(), opt.data()};
+-  // Called after initLLVM() to ensure target-specific RegisterLibraryOptions
+-  // have been called.
+-  if (cl::parseCommandLineOptions(ctx.arg.libraryOptions, getToolOptions(),
+-                                  argv, "", &os))
++  if (cl::parseCommandLineOptions(ctx.arg.libraryOptions, argv, "", &os))
+     return;
+   ErrAlways(ctx) << msg << ": " << StringRef(err).trim();
+ }
+@@ -1434,25 +1302,10 @@
+   ctx.arg.dependencyFile = args.getLastArgValue(OPT_dependency_file);
+   ctx.arg.dependentLibraries =
+       args.hasFlag(OPT_dependent_libraries, OPT_no_dependent_libraries, true);
+-#ifdef NDEBUG
+-  ctx.arg.disableVerify = true;
+-#else
+-  ctx.arg.disableVerify = args.hasArg(OPT_disable_verify);
+-#endif
+   ctx.arg.discard = getDiscard(args);
+-  ctx.arg.dtltoDistributor = args.getLastArgValue(OPT_thinlto_distributor_eq);
+-  ctx.arg.dtltoDistributorArgs =
+-      args::getStrings(args, OPT_thinlto_distributor_arg);
+-  ctx.arg.dtltoCompiler = args.getLastArgValue(OPT_thinlto_remote_compiler_eq);
+-  ctx.arg.dtltoCompilerPrependArgs =
+-      args::getStrings(args, OPT_thinlto_remote_compiler_prepend_arg);
+-  ctx.arg.dtltoCompilerArgs =
+-      args::getStrings(args, OPT_thinlto_remote_compiler_arg);
+-  ctx.arg.dwoDir = args.getLastArgValue(OPT_plugin_opt_dwo_dir_eq);
+   ctx.arg.dynamicLinker = getDynamicLinker(ctx, args);
+   ctx.arg.ehFrameHdr =
+       args.hasFlag(OPT_eh_frame_hdr, OPT_no_eh_frame_hdr, false);
+-  ctx.arg.emitLLVM = args.hasArg(OPT_lto_emit_llvm);
+   ctx.arg.emitRelocs = args.hasArg(OPT_emit_relocs);
+   ctx.arg.enableNewDtags =
+       args.hasFlag(OPT_enable_new_dtags, OPT_disable_new_dtags, true);
+@@ -1485,40 +1338,6 @@
+   ctx.arg.ignoreFunctionAddressEquality =
+       args.hasArg(OPT_ignore_function_address_equality);
+   ctx.arg.init = args.getLastArgValue(OPT_init, "_init");
+-  ctx.arg.ltoAAPipeline = args.getLastArgValue(OPT_lto_aa_pipeline);
+-  ctx.arg.ltoCSProfileGenerate = args.hasArg(OPT_lto_cs_profile_generate);
+-  ctx.arg.ltoCSProfileFile = args.getLastArgValue(OPT_lto_cs_profile_file);
+-  ctx.arg.ltoPGOWarnMismatch = args.hasFlag(OPT_lto_pgo_warn_mismatch,
+-                                            OPT_no_lto_pgo_warn_mismatch, true);
+-  ctx.arg.ltoDebugPassManager = args.hasArg(OPT_lto_debug_pass_manager);
+-  ctx.arg.ltoEmitAsm = args.hasArg(OPT_lto_emit_asm);
+-  ctx.arg.ltoNewPmPasses = args.getLastArgValue(OPT_lto_newpm_passes);
+-  ctx.arg.ltoWholeProgramVisibility =
+-      args.hasFlag(OPT_lto_whole_program_visibility,
+-                   OPT_no_lto_whole_program_visibility, false);
+-  ctx.arg.ltoValidateAllVtablesHaveTypeInfos =
+-      args.hasFlag(OPT_lto_validate_all_vtables_have_type_infos,
+-                   OPT_no_lto_validate_all_vtables_have_type_infos, false);
+-  ctx.arg.ltoo = args::getInteger(args, OPT_lto_O, 2);
+-  if (ctx.arg.ltoo > 3)
+-    ErrAlways(ctx) << "invalid optimization level for LTO: " << ctx.arg.ltoo;
+-  unsigned ltoCgo =
+-      args::getInteger(args, OPT_lto_CGO, args::getCGOptLevel(ctx.arg.ltoo));
+-  if (auto level = CodeGenOpt::getLevel(ltoCgo))
+-    ctx.arg.ltoCgo = *level;
+-  else
+-    ErrAlways(ctx) << "invalid codegen optimization level for LTO: " << ltoCgo;
+-  ctx.arg.ltoObjPath = args.getLastArgValue(OPT_lto_obj_path_eq);
+-  ctx.arg.ltoPartitions = args::getInteger(args, OPT_lto_partitions, 1);
+-  ctx.arg.ltoSampleProfile = args.getLastArgValue(OPT_lto_sample_profile);
+-  ctx.arg.ltoBBAddrMap =
+-      args.hasFlag(OPT_lto_basic_block_address_map,
+-                   OPT_no_lto_basic_block_address_map, false);
+-  ctx.arg.ltoBasicBlockSections =
+-      args.getLastArgValue(OPT_lto_basic_block_sections);
+-  ctx.arg.ltoUniqueBasicBlockSectionNames =
+-      args.hasFlag(OPT_lto_unique_basic_block_section_names,
+-                   OPT_no_lto_unique_basic_block_section_names, false);
+   ctx.arg.mapFile = args.getLastArgValue(OPT_Map);
+   ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
+   ctx.arg.mergeArmExidx =
+@@ -1529,23 +1348,6 @@
+   ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
+   ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
+   ctx.arg.omagic = args.hasFlag(OPT_omagic, OPT_no_omagic, false);
+-  ctx.arg.optRemarksFilename = args.getLastArgValue(OPT_opt_remarks_filename);
+-  ctx.arg.optStatsFilename = args.getLastArgValue(OPT_plugin_opt_stats_file);
+-
+-  // Parse remarks hotness threshold. Valid value is either integer or 'auto'.
+-  if (auto *arg = args.getLastArg(OPT_opt_remarks_hotness_threshold)) {
+-    auto resultOrErr = remarks::parseHotnessThresholdOption(arg->getValue());
+-    if (!resultOrErr)
+-      ErrAlways(ctx) << arg->getSpelling() << ": invalid argument '"
+-                     << arg->getValue()
+-                     << "', only integer or 'auto' is supported";
+-    else
+-      ctx.arg.optRemarksHotnessThreshold = *resultOrErr;
+-  }
+-
+-  ctx.arg.optRemarksPasses = args.getLastArgValue(OPT_opt_remarks_passes);
+-  ctx.arg.optRemarksWithHotness = args.hasArg(OPT_opt_remarks_with_hotness);
+-  ctx.arg.optRemarksFormat = args.getLastArgValue(OPT_opt_remarks_format);
+   ctx.arg.optimize = args::getInteger(args, OPT_O, 1);
+   ctx.arg.orphanHandling = getOrphanHandling(ctx, args);
+   ctx.arg.outputFile = args.getLastArgValue(OPT_o);
+@@ -1573,19 +1375,6 @@
+   ctx.arg.resolveGroups =
+       !args.hasArg(OPT_relocatable) || args.hasArg(OPT_force_group_allocation);
+ 
+-  if (args.hasArg(OPT_save_temps)) {
+-    // --save-temps implies saving all temps.
+-    ctx.arg.saveTempsArgs.insert_range(saveTempsValues);
+-  } else {
+-    for (auto *arg : args.filtered(OPT_save_temps_eq)) {
+-      StringRef s = arg->getValue();
+-      if (llvm::is_contained(saveTempsValues, s))
+-        ctx.arg.saveTempsArgs.insert(s);
+-      else
+-        ErrAlways(ctx) << "unknown --save-temps value: " << s;
+-    }
+-  }
+-
+   ctx.arg.searchPaths = args::getStrings(args, OPT_library_path);
+   ctx.arg.sectionStartMap = getSectionStartMap(ctx, args);
+   ctx.arg.shared = args.hasArg(OPT_shared);
+@@ -1604,38 +1393,6 @@
+   ctx.arg.sysroot = args.getLastArgValue(OPT_sysroot);
+   ctx.arg.target1Rel = args.hasFlag(OPT_target1_rel, OPT_target1_abs, false);
+   ctx.arg.target2 = getTarget2(ctx, args);
+-  ctx.arg.thinLTOCacheDir = args.getLastArgValue(OPT_thinlto_cache_dir);
+-  ctx.arg.thinLTOCachePolicy = CHECK(
+-      parseCachePruningPolicy(args.getLastArgValue(OPT_thinlto_cache_policy)),
+-      "--thinlto-cache-policy: invalid cache policy");
+-  ctx.arg.thinLTOEmitImportsFiles = args.hasArg(OPT_thinlto_emit_imports_files);
+-  ctx.arg.thinLTOEmitIndexFiles = args.hasArg(OPT_thinlto_emit_index_files) ||
+-                                  args.hasArg(OPT_thinlto_index_only) ||
+-                                  args.hasArg(OPT_thinlto_index_only_eq);
+-  ctx.arg.thinLTOIndexOnly = args.hasArg(OPT_thinlto_index_only) ||
+-                             args.hasArg(OPT_thinlto_index_only_eq);
+-  ctx.arg.thinLTOIndexOnlyArg = args.getLastArgValue(OPT_thinlto_index_only_eq);
+-  ctx.arg.thinLTOObjectSuffixReplace =
+-      getOldNewOptions(ctx, args, OPT_thinlto_object_suffix_replace_eq);
+-  std::tie(ctx.arg.thinLTOPrefixReplaceOld, ctx.arg.thinLTOPrefixReplaceNew,
+-           ctx.arg.thinLTOPrefixReplaceNativeObject) =
+-      getOldNewOptionsExtra(ctx, args, OPT_thinlto_prefix_replace_eq);
+-  if (ctx.arg.thinLTOEmitIndexFiles && !ctx.arg.thinLTOIndexOnly) {
+-    if (args.hasArg(OPT_thinlto_object_suffix_replace_eq))
+-      ErrAlways(ctx) << "--thinlto-object-suffix-replace is not supported with "
+-                        "--thinlto-emit-index-files";
+-    else if (args.hasArg(OPT_thinlto_prefix_replace_eq))
+-      ErrAlways(ctx) << "--thinlto-prefix-replace is not supported with "
+-                        "--thinlto-emit-index-files";
+-  }
+-  if (!ctx.arg.thinLTOPrefixReplaceNativeObject.empty() &&
+-      ctx.arg.thinLTOIndexOnlyArg.empty()) {
+-    ErrAlways(ctx)
+-        << "--thinlto-prefix-replace=old_dir;new_dir;obj_dir must be used with "
+-           "--thinlto-index-only=";
+-  }
+-  ctx.arg.thinLTOModulesToCompile =
+-      args::getStrings(args, OPT_thinlto_single_module_eq);
+   ctx.arg.timeTraceEnabled =
+       args.hasArg(OPT_time_trace_eq) && !ctx.e.disableOutput;
+   ctx.arg.timeTraceGranularity =
+@@ -1848,15 +1605,6 @@
+       ErrAlways(ctx) << errPrefix << pat.takeError() << ": " << kv.first;
+   }
+ 
+-  // Parse LTO options.
+-  if (auto *arg = args.getLastArg(OPT_plugin_opt_mcpu_eq))
+-    parseClangOption(ctx, ctx.saver.save("-mcpu=" + StringRef(arg->getValue())),
+-                     arg->getSpelling());
+-
+-  for (opt::Arg *arg : args.filtered(OPT_plugin_opt_eq_minus))
+-    parseClangOption(ctx, std::string("-") + arg->getValue(),
+-                     arg->getSpelling());
+-
+   // GCC collect2 passes -plugin-opt=path/to/lto-wrapper with an absolute or
+   // relative path. Just ignore. If not ended with "lto-wrapper" (or
+   // "lto-wrapper.exe" for GCC cross-compiled for Windows), consider it an
+@@ -1868,31 +1616,14 @@
+                      << arg->getValue() << "'";
+   }
+ 
+-  ctx.arg.passPlugins = args::getStrings(args, OPT_load_pass_plugins);
+-
+   // Parse -mllvm options.
+   for (const auto *arg : args.filtered(OPT_mllvm)) {
+     parseClangOption(ctx, arg->getValue(), arg->getSpelling());
+-    ctx.arg.mllvmOpts.emplace_back(arg->getValue());
+   }
+ 
+-  ctx.arg.ltoKind = LtoKind::Default;
+-  if (auto *arg = args.getLastArg(OPT_lto)) {
+-    StringRef s = arg->getValue();
+-    if (s == "thin")
+-      ctx.arg.ltoKind = LtoKind::UnifiedThin;
+-    else if (s == "full")
+-      ctx.arg.ltoKind = LtoKind::UnifiedRegular;
+-    else if (s == "default")
+-      ctx.arg.ltoKind = LtoKind::Default;
+-    else
+-      ErrAlways(ctx) << "unknown LTO mode: " << s;
+-  }
+-
+-  // --threads= takes a positive integer and provides the default value for
+-  // --thinlto-jobs=. If unspecified, cap the number of threads since
+-  // overhead outweighs optimization for used parallel algorithms for the
+-  // non-LTO parts.
++  // --threads= takes a positive integer. If unspecified, cap the number of
++  // threads since overhead outweighs optimization for used parallel
++  // algorithms.
+   if (auto *arg = args.getLastArg(OPT_threads)) {
+     StringRef v(arg->getValue());
+     unsigned threads = 0;
+@@ -1901,20 +1632,12 @@
+                      << ": expected a positive integer, but got '"
+                      << arg->getValue() << "'";
+     parallel::strategy = hardware_concurrency(threads);
+-    ctx.arg.thinLTOJobs = v;
+   } else if (parallel::strategy.compute_thread_count() > 16) {
+     Log(ctx) << "set maximum concurrency to 16, specify --threads= to change";
+     parallel::strategy = hardware_concurrency(16);
+   }
+-  if (auto *arg = args.getLastArg(OPT_thinlto_jobs_eq))
+-    ctx.arg.thinLTOJobs = arg->getValue();
+   ctx.arg.threadCount = parallel::strategy.compute_thread_count();
+ 
+-  if (ctx.arg.ltoPartitions == 0)
+-    ErrAlways(ctx) << "--lto-partitions: number of threads must be > 0";
+-  if (!get_threadpool_strategy(ctx.arg.thinLTOJobs))
+-    ErrAlways(ctx) << "--thinlto-jobs: invalid job count: "
+-                   << ctx.arg.thinLTOJobs;
+ 
+   if (ctx.arg.splitStackAdjustSize < 0)
+     ErrAlways(ctx) << "--split-stack-adjust-size: size must be >= 0";
+@@ -2119,42 +1842,13 @@
+ // createFiles() (parallel), or immediately from addFile() for late additions
+ // like dependent libraries (single job, runs inline).
+ void LinkerDriver::loadFiles() {
+-  // BitcodeFile / fatLTO constructors call ctx.saver which is not thread-safe.
+-  // SharedFile and ObjFile constructors are safe without the mutex.
+-  std::mutex mu;
+-  auto makeFile = [&](MemoryBufferRef mb, file_magic magic, StringRef arPath,
+-                      uint64_t offset,
+-                      bool lazy) -> std::unique_ptr<InputFile> {
+-    if (magic == file_magic::bitcode) {
+-      std::lock_guard<std::mutex> lk(mu);
+-      return std::make_unique<BitcodeFile>(ctx, mb, arPath, offset, lazy);
+-    }
+-    if (ctx.arg.fatLTOObjects) {
+-      Expected<MemoryBufferRef> fatLTOData =
+-          IRObjectFile::findBitcodeInMemBuffer(mb);
+-      if (!errorToBool(fatLTOData.takeError())) {
+-        std::lock_guard<std::mutex> lk(mu);
+-        auto f = std::make_unique<BitcodeFile>(ctx, *fatLTOData, arPath, offset,
+-                                               lazy);
+-        f->obj->fatLTOObject(true);
+-        return f;
+-      }
+-    }
+-    return createObjFile(ctx, mb, arPath, lazy);
+-  };
+-
+   {
+     llvm::TimeTraceScope timeScope("Parallel load");
+     parallelFor(0, loadJobs.size(), [&](size_t i) {
+       LoadJob &job = loadJobs[i];
+       switch (job.kind) {
+       case LoadJob::Obj:
+-      case LoadJob::Bitcode:
+-        job.out.push_back(makeFile(job.mbref,
+-                                   job.kind == LoadJob::Bitcode
+-                                       ? file_magic::bitcode
+-                                       : file_magic::elf_relocatable,
+-                                   "", 0, job.lazy));
++        job.out.push_back(createObjFile(ctx, job.mbref, "", job.lazy));
+         break;
+       case LoadJob::Archive: {
+         // Scan all archive members rather than using the archive symbol
+@@ -2167,9 +1861,11 @@
+         bool lazy = !job.inWholeArchive;
+         for (const auto &[mb, offset] : members) {
+           auto mm = identify_magic(mb.getBuffer());
+-          if (mm == file_magic::elf_relocatable || mm == file_magic::bitcode ||
+-              job.inWholeArchive)
+-            job.out.push_back(makeFile(mb, mm, job.path, offset, lazy));
++          if (mm == file_magic::bitcode)
++            Err(ctx) << job.path << "(" << mb.getBufferIdentifier()
++                     << "): LLVM bitcode is not supported (LTO is disabled)";
++          else if (mm == file_magic::elf_relocatable || job.inWholeArchive)
++            job.out.push_back(createObjFile(ctx, mb, job.path, lazy));
+           else
+             Warn(ctx) << job.path << ": archive member '"
+                       << mb.getBufferIdentifier()
+@@ -2473,9 +2169,6 @@
+ 
+   for (ELFFileBase *file : ctx.objectFiles)
+     visit(file);
+-
+-  for (BitcodeFile *file : ctx.bitcodeFiles)
+-    visit(file);
+ }
+ 
+ // Force Sym to be entered in the output.
+@@ -2512,15 +2205,6 @@
+     handleUndefined(ctx, sym, "--undefined-glob");
+ }
+ 
+-static void handleLibcall(Ctx &ctx, StringRef name) {
+-  Symbol *sym = ctx.symtab->find(name);
+-  if (sym && sym->isLazy() && isa<BitcodeFile>(sym->file)) {
+-    if (!ctx.arg.whyExtract.empty())
+-      ctx.whyExtractRecords.emplace_back("<libcall>", sym->file, *sym);
+-    sym->extract(ctx);
+-  }
+-}
+-
+ static void writeArchiveStats(Ctx &ctx) {
+   if (ctx.arg.printArchiveStats.empty())
+     return;
+@@ -2539,9 +2223,6 @@
+   for (ELFFileBase *file : ctx.objectFiles)
+     if (file->archiveName.size())
+       ++extracted[CachedHashStringRef(file->archiveName)];
+-  for (BitcodeFile *file : ctx.bitcodeFiles)
+-    if (file->archiveName.size())
+-      ++extracted[CachedHashStringRef(file->archiveName)];
+   for (std::pair<StringRef, unsigned> f : ctx.driver.archiveFiles) {
+     unsigned &v = extracted[CachedHashString(f.first)];
+     os << f.second << '\t' << v << '\t' << f.first << '\n';
+@@ -2755,108 +2436,6 @@
+   }
+ }
+ 
+-void elf::markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput) {
+-  llvm::TimeTraceScope timeScope("Mark buffers as dontneed");
+-  // With --thinlto-index-only, all buffers are nearly unused from now on
+-  // (except symbol/section names used by infrequent passes). Mark input file
+-  // buffers as MADV_DONTNEED so that these pages can be reused by the expensive
+-  // thin link, saving memory.
+-  if (skipLinkedOutput) {
+-    for (MemoryBuffer &mb : llvm::make_pointee_range(ctx.memoryBuffers))
+-      mb.dontNeedIfMmap();
+-    return;
+-  }
+-
+-  // Otherwise, just mark MemoryBuffers backing BitcodeFiles.
+-  DenseSet<const char *> bufs;
+-  for (BitcodeFile *file : ctx.bitcodeFiles)
+-    bufs.insert(file->mb.getBufferStart());
+-  for (BitcodeFile *file : ctx.lazyBitcodeFiles)
+-    bufs.insert(file->mb.getBufferStart());
+-  for (MemoryBuffer &mb : llvm::make_pointee_range(ctx.memoryBuffers))
+-    if (bufs.contains(mb.getBufferStart()))
+-      mb.dontNeedIfMmap();
+-}
+-
+-// This function is where all the optimizations of link-time
+-// optimization takes place. When LTO is in use, some input files are
+-// not in native object file format but in the LLVM bitcode format.
+-// This function compiles bitcode files into a few big native files
+-// using LLVM functions and replaces bitcode symbols with the results.
+-// Because all bitcode files that the program consists of are passed to
+-// the compiler at once, it can do a whole-program optimization.
+-template <class ELFT>
+-void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
+-  llvm::TimeTraceScope timeScope("LTO");
+-
+-  // Collect the bitcode library functions that are not safe to call because
+-  // they were not yet brought in the link. (Such symbols are lazy.)
+-  llvm::BumpPtrAllocator alloc;
+-  llvm::StringSaver saver(alloc);
+-  SmallVector<StringRef> bitcodeLibFuncs;
+-  if (!ctx.bitcodeFiles.empty()) {
+-    // Triple must be captured before the bitcode is moved into the compiler.
+-    // Note that the below assumes that the set of possible libfuncs is roughly
+-    // equivalent for all bitcode translation units.
+-    llvm::Triple tt =
+-        llvm::Triple(ctx.bitcodeFiles.front()->obj->getTargetTriple());
+-    for (StringRef libFunc : lto::LTO::getLibFuncSymbols(tt, saver))
+-      if (Symbol *sym = ctx.symtab->find(libFunc);
+-          sym && sym->isLazy() && isa<BitcodeFile>(sym->file))
+-        bitcodeLibFuncs.push_back(libFunc);
+-  }
+-
+-  // Compile bitcode files and replace bitcode symbols.
+-  lto.reset(new BitcodeCompiler(ctx));
+-  lto->setBitcodeLibFuncs(bitcodeLibFuncs);
+-  DenseMap<const char *, MemoryBuffer *> bitcodeBufs;
+-  if (skipLinkedOutput && !ctx.bitcodeFiles.empty()) {
+-    bitcodeBufs.reserve(ctx.memoryBuffers.size());
+-    for (MemoryBuffer &mb : llvm::make_pointee_range(ctx.memoryBuffers))
+-      bitcodeBufs.try_emplace(mb.getBufferStart(), &mb);
+-  }
+-  for (BitcodeFile *file : ctx.bitcodeFiles) {
+-    const char *bufStart = file->mb.getBufferStart();
+-    lto->add(*file);
+-    if (MemoryBuffer *mb = bitcodeBufs.lookup(bufStart))
+-      mb->dontNeedIfMmap();
+-  }
+-
+-  if (!ctx.bitcodeFiles.empty())
+-    markBuffersAsDontNeed(ctx, skipLinkedOutput);
+-
+-  ltoObjectFiles = lto->compile();
+-  for (auto &file : ltoObjectFiles) {
+-    auto *obj = cast<ObjFile<ELFT>>(file.get());
+-    obj->parse(/*ignoreComdats=*/true);
+-
+-    // This is only needed for AArch64 PAuth to set correct key in AUTH GOT
+-    // entry based on symbol type (STT_FUNC or not).
+-    // TODO: check if PAuth is actually used.
+-    if (ctx.arg.emachine == EM_AARCH64) {
+-      for (typename ELFT::Sym elfSym : obj->template getGlobalELFSyms<ELFT>()) {
+-        StringRef elfSymName = check(elfSym.getName(obj->getStringTable()));
+-        if (Symbol *sym = ctx.symtab->find(elfSymName))
+-          if (sym->type == STT_NOTYPE)
+-            sym->type = elfSym.getType();
+-      }
+-    }
+-
+-    // For defined symbols in non-relocatable output,
+-    // compute isExported and parse '@'.
+-    if (!ctx.arg.relocatable)
+-      for (Symbol *sym : obj->getGlobalSymbols()) {
+-        if (!sym->isDefined())
+-          continue;
+-        if (ctx.arg.exportDynamic && sym->computeBinding(ctx) != STB_LOCAL)
+-          sym->isExported = true;
+-        if (sym->hasVersionSuffix)
+-          sym->parseSymbolVersion(ctx);
+-      }
+-    ctx.objectFiles.push_back(obj);
+-  }
+-}
+-
+ // The --wrap option is a feature to rename symbols so that you can write
+ // wrappers for existing functions. If you pass `--wrap=foo`, all
+ // occurrences of symbol `foo` are resolved to `__wrap_foo` (so, you are
+@@ -3328,29 +2907,6 @@
+   if (Symbol *sym = dyn_cast_or_null<Defined>(ctx.symtab->find(ctx.arg.fini)))
+     sym->isUsedInRegularObj = true;
+ 
+-  // If any of our inputs are bitcode files, the LTO code generator may create
+-  // references to certain library functions that might not be explicit in the
+-  // bitcode file's symbol table. If any of those library functions are defined
+-  // in a bitcode file in an archive member, we need to arrange to use LTO to
+-  // compile those archive members by adding them to the link beforehand.
+-  //
+-  // However, adding all libcall symbols to the link can have undesired
+-  // consequences. For example, the libgcc implementation of
+-  // __sync_val_compare_and_swap_8 on 32-bit ARM pulls in an .init_array entry
+-  // that aborts the program if the Linux kernel does not support 64-bit
+-  // atomics, which would prevent the program from running even if it does not
+-  // use 64-bit atomics.
+-  //
+-  // Therefore, we only add libcall symbols to the link before LTO if we have
+-  // to, i.e. if the symbol's definition is in bitcode. Any other required
+-  // libcall symbols will be added to the link after LTO when we add the LTO
+-  // object file to the link.
+-  if (!ctx.bitcodeFiles.empty()) {
+-    llvm::Triple TT(ctx.bitcodeFiles.front()->obj->getTargetTriple());
+-    for (auto *s : lto::LTO::getRuntimeLibcallSymbols(TT))
+-      handleLibcall(ctx, s);
+-  }
+-
+   // Archive members defining __wrap symbols may be extracted.
+   std::vector<WrappedSymbol> wrapped = addWrappedSymbols(ctx, args);
+ 
+@@ -3365,8 +2921,6 @@
+       cast<ObjFile<ELFT>>(file)->postParse();
+     });
+   }
+-  parallelForEach(ctx.bitcodeFiles,
+-                  [](BitcodeFile *file) { file->postParse(); });
+   for (auto &it : ctx.nonPrevailingSyms) {
+     Symbol &sym = *it.first;
+     Undefined(sym.file, sym.getName(), sym.binding, sym.stOther, sym.type,
+@@ -3416,30 +2970,6 @@
+     parseVersionAndComputeIsPreemptible(ctx);
+   }
+ 
+-  // Skip the normal linked output if some LTO options are specified.
+-  //
+-  // For --thinlto-index-only, index file creation is performed in
+-  // compileBitcodeFiles, so we are done afterwards. --plugin-opt=emit-llvm and
+-  // --plugin-opt=emit-asm create output files in bitcode or assembly code,
+-  // respectively. When only certain thinLTO modules are specified for
+-  // compilation, the intermediate object file are the expected output.
+-  const bool skipLinkedOutput = ctx.arg.thinLTOIndexOnly || ctx.arg.emitLLVM ||
+-                                ctx.arg.ltoEmitAsm ||
+-                                !ctx.arg.thinLTOModulesToCompile.empty();
+-
+-  // Handle --lto-validate-all-vtables-have-type-infos.
+-  if (ctx.arg.ltoValidateAllVtablesHaveTypeInfos)
+-    ltoValidateAllVtablesHaveTypeInfos<ELFT>(ctx, args);
+-
+-  // Do link-time optimization if given files are LLVM bitcode files.
+-  // This compiles bitcode files into real object files.
+-  //
+-  // With this the symbol table should be complete. After this, no new names
+-  // except a few linker-synthesized ones will be added to the symbol table.
+-  const size_t numObjsBeforeLTO = ctx.objectFiles.size();
+-  const size_t numInputFilesBeforeLTO = ctx.driver.files.size();
+-  compileBitcodeFiles<ELFT>(skipLinkedOutput);
+-
+   // Symbol resolution finished. Report backward reference problems,
+   // --print-archive-stats=, and --why-extract=.
+   reportBackrefs(ctx);
+@@ -3448,35 +2978,9 @@
+   if (errCount(ctx))
+     return;
+ 
+-  // Bail out if normal linked output is skipped due to LTO.
+-  if (skipLinkedOutput)
+-    return;
+-
+-  // compileBitcodeFiles may have produced lto.tmp object files. After this, no
+-  // more file will be added.
+-  auto newObjectFiles = ArrayRef(ctx.objectFiles).slice(numObjsBeforeLTO);
+-  parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
+-    cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+-  });
+-  parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
+-    cast<ObjFile<ELFT>>(file)->postParse();
+-  });
+   for (const DuplicateSymbol &d : ctx.duplicates)
+     reportDuplicate(ctx, *d.sym, d.file, d.section, d.value);
+ 
+-  // ELF dependent libraries may have introduced new input files after LTO has
+-  // completed. This is an error if the files haven't already been parsed, since
+-  // changing the symbol table could break the semantic assumptions of LTO.
+-  auto newInputFiles = ArrayRef(ctx.driver.files).slice(numInputFilesBeforeLTO);
+-  if (!newInputFiles.empty()) {
+-    DenseSet<StringRef> oldFilenames;
+-    for (auto &f : ArrayRef(ctx.driver.files).slice(0, numInputFilesBeforeLTO))
+-      oldFilenames.insert(f->getName());
+-    for (auto &newFile : newInputFiles)
+-      if (!oldFilenames.contains(newFile->getName()))
+-        Err(ctx) << "input file '" << newFile->getName() << "' added after LTO";
+-  }
+-
+   // Handle --exclude-libs again because lto.tmp may reference additional
+   // libcalls symbols defined in an excluded archive. This may override
+   // versionId set by scanVersionScript() and isExported.
+--- a/lld/ELF/Driver.h
++++ b/lld/ELF/Driver.h
+@@ -34,7 +34,6 @@
+ 
+ void printHelp(Ctx &ctx);
+ std::string createResponseFile(const llvm::opt::InputArgList &args);
+-void markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput);
+ 
+ std::optional<std::string> findFromSearchPaths(Ctx &, StringRef path);
+ std::optional<std::string> searchScript(Ctx &, StringRef path);
+--- a/lld/ELF/InputFiles.cpp
++++ b/lld/ELF/InputFiles.cpp
+@@ -19,8 +19,6 @@
+ #include "lld/Common/DWARF.h"
+ #include "llvm/ADT/CachedHashString.h"
+ #include "llvm/ADT/STLExtras.h"
+-#include "llvm/LTO/LTO.h"
+-#include "llvm/Object/IRObjectFile.h"
+ #include "llvm/Support/AArch64AttributeParser.h"
+ #include "llvm/Support/ARMAttributeParser.h"
+ #include "llvm/Support/ARMBuildAttributes.h"
+@@ -266,7 +264,7 @@
+ // (e.g. it does not make sense to link x86 object files with
+ // MIPS object files.) This function checks for that error.
+ static bool isCompatible(Ctx &ctx, InputFile *file) {
+-  if (!file->isElf() && !isa<BitcodeFile>(file))
++  if (!file->isElf())
+     return true;
+ 
+   if (file->ekind == ctx.arg.ekind && file->emachine == ctx.arg.emachine) {
+@@ -288,8 +286,6 @@
+     existing = ctx.objectFiles[0];
+   else if (!ctx.sharedFiles.empty())
+     existing = ctx.sharedFiles[0];
+-  else if (!ctx.bitcodeFiles.empty())
+-    existing = ctx.bitcodeFiles[0];
+   auto diag = Err(ctx);
+   diag << file << " is incompatible";
+   if (existing)
+@@ -303,12 +299,7 @@
+ 
+   // Lazy object file
+   if (file->lazy) {
+-    if (auto *f = dyn_cast<BitcodeFile>(file)) {
+-      ctx.lazyBitcodeFiles.push_back(f);
+-      f->parseLazy();
+-    } else {
+-      cast<ObjFile<ELFT>>(file)->parseLazy();
+-    }
++    cast<ObjFile<ELFT>>(file)->parseLazy();
+     return;
+   }
+ 
+@@ -320,9 +311,6 @@
+     cast<ObjFile<ELFT>>(file)->parse();
+   } else if (auto *f = dyn_cast<SharedFile>(file)) {
+     f->parse<ELFT>();
+-  } else if (auto *f = dyn_cast<BitcodeFile>(file)) {
+-    ctx.bitcodeFiles.push_back(f);
+-    f->parse();
+   } else {
+     ctx.binaryFiles.push_back(cast<BinaryFile>(file));
+     cast<BinaryFile>(file)->parse();
+@@ -1449,8 +1437,7 @@
+     // STT_NOTYPE, which may come from hand-written assembly or bitcode module
+     // asm (STT_NOTYPE before LTO).
+     if (LLVM_UNLIKELY(sym.isTls() != (eSym.getType() == STT_TLS)) &&
+-        eSym.getType() != STT_NOTYPE &&
+-        !(sym.type == STT_NOTYPE && isa_and_nonnull<BitcodeFile>(sym.file)))
++        eSym.getType() != STT_NOTYPE)
+       Err(ctx) << "TLS attribute mismatch: " << &sym << "\n>>> in " << sym.file
+                << "\n>>> in " << this;
+ 
+@@ -1802,221 +1789,6 @@
+   }
+ }
+ 
+-static ELFKind getBitcodeELFKind(const Triple &t) {
+-  if (t.isLittleEndian())
+-    return t.isArch64Bit() ? ELF64LEKind : ELF32LEKind;
+-  return t.isArch64Bit() ? ELF64BEKind : ELF32BEKind;
+-}
+-
+-static uint16_t getBitcodeMachineKind(Ctx &ctx, StringRef path,
+-                                      const Triple &t) {
+-  switch (t.getArch()) {
+-  case Triple::aarch64:
+-  case Triple::aarch64_be:
+-    return EM_AARCH64;
+-  case Triple::amdgpu:
+-  case Triple::r600:
+-    return EM_AMDGPU;
+-  case Triple::arm:
+-  case Triple::armeb:
+-  case Triple::thumb:
+-  case Triple::thumbeb:
+-    return EM_ARM;
+-  case Triple::avr:
+-    return EM_AVR;
+-  case Triple::hexagon:
+-    return EM_HEXAGON;
+-  case Triple::loongarch32:
+-  case Triple::loongarch64:
+-    return EM_LOONGARCH;
+-  case Triple::mips:
+-  case Triple::mipsel:
+-  case Triple::mips64:
+-  case Triple::mips64el:
+-    return EM_MIPS;
+-  case Triple::msp430:
+-    return EM_MSP430;
+-  case Triple::ppc:
+-  case Triple::ppcle:
+-    return EM_PPC;
+-  case Triple::ppc64:
+-  case Triple::ppc64le:
+-    return EM_PPC64;
+-  case Triple::riscv32:
+-  case Triple::riscv64:
+-    return EM_RISCV;
+-  case Triple::sparcv9:
+-    return EM_SPARCV9;
+-  case Triple::systemz:
+-    return EM_S390;
+-  case Triple::x86:
+-    return t.isOSIAMCU() ? EM_IAMCU : EM_386;
+-  case Triple::x86_64:
+-    return EM_X86_64;
+-  case Triple::nvptx:
+-  case Triple::nvptx64:
+-    return EM_CUDA;
+-  default:
+-    ErrAlways(ctx) << path
+-                   << ": could not infer e_machine from bitcode target triple "
+-                   << t.str();
+-    return EM_NONE;
+-  }
+-}
+-
+-static uint8_t getOsAbi(const Triple &t) {
+-  switch (t.getOS()) {
+-  case Triple::AMDHSA:
+-    return ELF::ELFOSABI_AMDGPU_HSA;
+-  case Triple::AMDPAL:
+-    return ELF::ELFOSABI_AMDGPU_PAL;
+-  case Triple::Mesa3D:
+-    return ELF::ELFOSABI_AMDGPU_MESA3D;
+-  default:
+-    return ELF::ELFOSABI_NONE;
+-  }
+-}
+-
+-BitcodeFile::BitcodeFile(Ctx &ctx, MemoryBufferRef mb, StringRef archiveName,
+-                         uint64_t offsetInArchive, bool lazy)
+-    : InputFile(ctx, BitcodeKind, mb) {
+-  this->archiveName = archiveName;
+-  this->lazy = lazy;
+-
+-  std::string path = mb.getBufferIdentifier().str();
+-  if (ctx.arg.thinLTOIndexOnly)
+-    path = replaceThinLTOSuffix(ctx, mb.getBufferIdentifier());
+-
+-  // ThinLTO assumes that all MemoryBufferRefs given to it have a unique
+-  // name. If two archives define two members with the same name, this
+-  // causes a collision which result in only one of the objects being taken
+-  // into consideration at LTO time (which very likely causes undefined
+-  // symbols later in the link stage). So we append file offset to make
+-  // filename unique.
+-  StringSaver &ss = ctx.saver;
+-  StringRef name = archiveName.empty()
+-                       ? ss.save(path)
+-                       : ss.save(archiveName + "(" + path::filename(path) +
+-                                 " at " + utostr(offsetInArchive) + ")");
+-
+-  MemoryBufferRef mbref(mb.getBuffer(), name);
+-
+-  obj = CHECK2(lto::InputFile::create(mbref), this);
+-  obj->setArchivePathAndName(archiveName, mb.getBufferIdentifier());
+-
+-  Triple t(obj->getTargetTriple());
+-  ekind = getBitcodeELFKind(t);
+-  emachine = getBitcodeMachineKind(ctx, mb.getBufferIdentifier(), t);
+-  osabi = getOsAbi(t);
+-}
+-
+-static uint8_t mapVisibility(GlobalValue::VisibilityTypes gvVisibility) {
+-  switch (gvVisibility) {
+-  case GlobalValue::DefaultVisibility:
+-    return STV_DEFAULT;
+-  case GlobalValue::HiddenVisibility:
+-    return STV_HIDDEN;
+-  case GlobalValue::ProtectedVisibility:
+-    return STV_PROTECTED;
+-  }
+-  llvm_unreachable("unknown visibility");
+-}
+-
+-static void createBitcodeSymbol(Ctx &ctx, Symbol *&sym,
+-                                const lto::InputFile::Symbol &objSym,
+-                                BitcodeFile &f) {
+-  uint8_t binding = objSym.isWeak() ? STB_WEAK : STB_GLOBAL;
+-  uint8_t type = objSym.isTLS() ? STT_TLS : STT_NOTYPE;
+-  uint8_t visibility = mapVisibility(objSym.getVisibility());
+-
+-  if (!sym) {
+-    // Symbols can be duplicated in bitcode files because of '#include' and
+-    // linkonce_odr. Use uniqueSaver to save symbol names for de-duplication.
+-    // Update objSym.Name to reference (via StringRef) the string saver's copy;
+-    // this way LTO can reference the same string saver's copy rather than
+-    // keeping copies of its own.
+-    objSym.Name = ctx.uniqueSaver.save(objSym.getName());
+-    sym = ctx.symtab->insert(objSym.getName());
+-  }
+-
+-  if (objSym.isUndefined()) {
+-    Undefined newSym(&f, StringRef(), binding, visibility, type);
+-    sym->resolve(ctx, newSym);
+-    sym->referenced = true;
+-    return;
+-  }
+-
+-  if (objSym.isCommon()) {
+-    sym->resolve(ctx, CommonSymbol{&f, StringRef(), binding, visibility,
+-                                   STT_OBJECT, objSym.getCommonAlignment(),
+-                                   objSym.getCommonSize()});
+-  } else {
+-    Defined newSym(&f, StringRef(), binding, visibility, type, 0, 0, nullptr);
+-    // The definition can be omitted if all bitcode definitions satisfy
+-    // `canBeOmittedFromSymbolTable()` and isUsedInRegularObj is false.
+-    // The latter condition is tested in parseVersionAndComputeIsPreemptible.
+-    sym->ltoCanOmit = objSym.canBeOmittedFromSymbolTable() &&
+-                      (!sym->isDefined() || sym->ltoCanOmit);
+-    sym->resolve(ctx, newSym);
+-  }
+-}
+-
+-void BitcodeFile::parse() {
+-  for (std::pair<StringRef, Comdat::SelectionKind> s : obj->getComdatTable()) {
+-    keptComdats.push_back(
+-        s.second == Comdat::NoDeduplicate ||
+-        ctx.symtab->comdatGroups.try_emplace(CachedHashStringRef(s.first), this)
+-            .second);
+-  }
+-
+-  if (numSymbols == 0) {
+-    numSymbols = obj->symbols().size();
+-    symbols = std::make_unique<Symbol *[]>(numSymbols);
+-  }
+-  // Process defined symbols first. See the comment in
+-  // ObjFile<ELFT>::initializeSymbols.
+-  for (auto [i, irSym] : llvm::enumerate(obj->symbols()))
+-    if (!irSym.isUndefined())
+-      createBitcodeSymbol(ctx, symbols[i], irSym, *this);
+-  for (auto [i, irSym] : llvm::enumerate(obj->symbols()))
+-    if (irSym.isUndefined())
+-      createBitcodeSymbol(ctx, symbols[i], irSym, *this);
+-
+-  for (auto l : obj->getDependentLibraries())
+-    addDependentLibrary(ctx, l, this);
+-}
+-
+-void BitcodeFile::parseLazy() {
+-  numSymbols = obj->symbols().size();
+-  symbols = std::make_unique<Symbol *[]>(numSymbols);
+-  for (auto [i, irSym] : llvm::enumerate(obj->symbols())) {
+-    // Symbols can be duplicated in bitcode files because of '#include' and
+-    // linkonce_odr. Use uniqueSaver to save symbol names for de-duplication.
+-    // Update objSym.Name to reference (via StringRef) the string saver's copy;
+-    // this way LTO can reference the same string saver's copy rather than
+-    // keeping copies of its own.
+-    irSym.Name = ctx.uniqueSaver.save(irSym.getName());
+-    if (!irSym.isUndefined()) {
+-      auto *sym = ctx.symtab->insert(irSym.getName());
+-      sym->resolve(ctx, LazySymbol{*this});
+-      symbols[i] = sym;
+-    }
+-  }
+-}
+-
+-void BitcodeFile::postParse() {
+-  for (auto [i, irSym] : llvm::enumerate(obj->symbols())) {
+-    const Symbol &sym = *symbols[i];
+-    if (sym.file == this || !sym.isDefined() || irSym.isUndefined() ||
+-        irSym.isCommon() || irSym.isWeak())
+-      continue;
+-    int c = irSym.getComdatIndex();
+-    if (c != -1 && !keptComdats[c])
+-      continue;
+-    reportDuplicate(ctx, sym, this, nullptr, 0);
+-  }
+-}
+-
+ void BinaryFile::parse() {
+   ArrayRef<uint8_t> data = arrayRefFromStringRef(mb.getBuffer());
+   auto *section =
+@@ -2097,13 +1869,6 @@
+   }
+ }
+ 
+-std::string elf::replaceThinLTOSuffix(Ctx &ctx, StringRef path) {
+-  auto [suffix, repl] = ctx.arg.thinLTOObjectSuffixReplace;
+-  if (path.consume_back(suffix))
+-    return (path + repl).str();
+-  return std::string(path);
+-}
+-
+ template class elf::ObjFile<ELF32LE>;
+ template class elf::ObjFile<ELF32BE>;
+ template class elf::ObjFile<ELF64LE>;
+--- a/lld/ELF/InputFiles.h
++++ b/lld/ELF/InputFiles.h
+@@ -24,9 +24,6 @@
+ namespace llvm {
+ struct DILineInfo;
+ class TarWriter;
+-namespace lto {
+-class InputFile;
+-}
+ } // namespace llvm
+ 
+ namespace lld {
+@@ -61,7 +58,6 @@
+   enum Kind : uint8_t {
+     ObjKind,
+     SharedKind,
+-    BitcodeKind,
+     BinaryKind,
+     InternalKind,
+   };
+@@ -90,14 +86,12 @@
+   // Returns object file symbols. It is a runtime error to call this
+   // function on files of other types.
+   ArrayRef<Symbol *> getSymbols() const {
+-    assert(fileKind == BinaryKind || fileKind == ObjKind ||
+-           fileKind == BitcodeKind);
++    assert(fileKind == BinaryKind || fileKind == ObjKind);
+     return {symbols.get(), numSymbols};
+   }
+ 
+   MutableArrayRef<Symbol *> getMutableSymbols() {
+-    assert(fileKind == BinaryKind || fileKind == ObjKind ||
+-           fileKind == BitcodeKind);
++    assert(fileKind == BinaryKind || fileKind == ObjKind);
+     return {symbols.get(), numSymbols};
+   }
+ 
+@@ -326,18 +320,6 @@
+   SmallVector<uint32_t, 0> keptGroups;
+ };
+ 
+-class BitcodeFile : public InputFile {
+-public:
+-  BitcodeFile(Ctx &, MemoryBufferRef m, StringRef archiveName,
+-              uint64_t offsetInArchive, bool lazy);
+-  static bool classof(const InputFile *f) { return f->kind() == BitcodeKind; }
+-  void parse();
+-  void parseLazy();
+-  void postParse();
+-  std::unique_ptr<llvm::lto::InputFile> obj;
+-  std::vector<bool> keptComdats;
+-};
+-
+ // .so file.
+ class SharedFile : public ELFFileBase {
+ public:
+@@ -392,8 +374,6 @@
+                                            StringRef archiveName = "",
+                                            bool lazy = false);
+ 
+-std::string replaceThinLTOSuffix(Ctx &, StringRef path);
+-
+ // Name of embedded unoptimized dynamic debug input/output section.
+ constexpr StringRef dynDbgSecName = ".debug_llvm_dyndbg";
+ } // namespace elf
+--- a/lld/include/lld/Common/BPSectionOrdererBase.inc
++++ b/lld/include/lld/Common/BPSectionOrdererBase.inc
+@@ -32,10 +32,10 @@
+ #include "llvm/ADT/StringMap.h"
+ #include "llvm/ADT/StringRef.h"
+ #include "llvm/ADT/Twine.h"
+-#include "llvm/ProfileData/InstrProfReader.h"
+ #include "llvm/Support/BalancedPartitioning.h"
+ #include "llvm/Support/TimeProfiler.h"
+ #include "llvm/Support/VirtualFileSystem.h"
++#include <map>
+ #include <memory>
+ #include <optional>
+ #include <set>
+@@ -174,76 +174,9 @@
+   MapVector<unsigned, UtilityNodes> startupSectionIdxUNs;
+   // Used to define the initial order for startup functions.
+   DenseMap<unsigned, size_t> sectionIdxToTimestamp;
+-  uint64_t numProfiledFunctionRefs = 0, numResolvedProfiledFunctionRefs = 0;
+-  DenseSet<CachedHashStringRef> uniqueProfiledFunctions;
+-  DenseSet<CachedHashStringRef> uniqueResolvedProfiledFunctions;
+-  std::unique_ptr<InstrProfReader> reader;
+   if (!profilePath.empty()) {
+-    auto fs = vfs::getRealFileSystem();
+-    auto readerOrErr = InstrProfReader::create(profilePath, *fs);
+-    if (!readerOrErr) {
+-      lld::error(toString(readerOrErr.takeError()));
+-      return DenseMap<const Section *, int>{};
+-    }
+-
+-    reader = std::move(readerOrErr.get());
+-    for (auto &entry : *reader) {
+-      // Read all entries
+-      (void)entry;
+-    }
+-    auto &traces = reader->getTemporalProfTraces();
+-
+-    MapVector<unsigned, BPFunctionNode::UtilityNodeT> sectionIdxToFirstUN;
+-    for (size_t traceIdx = 0; traceIdx < traces.size(); traceIdx++) {
+-      uint64_t currentSize = 0, cutoffSize = 1;
+-      size_t cutoffTimestamp = 1;
+-      auto &trace = traces[traceIdx].FunctionNameRefs;
+-      for (size_t timestamp = 0; timestamp < trace.size(); timestamp++) {
+-        auto [_, parsedFuncName] = getParsedIRPGOName(
+-            reader->getSymtab().getFuncOrVarName(trace[timestamp]));
+-        parsedFuncName = lld::utils::getRootSymbol(parsedFuncName);
+-        if (verbose) {
+-          ++numProfiledFunctionRefs;
+-          uniqueProfiledFunctions.insert(CachedHashStringRef(parsedFuncName));
+-        }
+-
+-        auto sectionIdxsIt =
+-            rootSymbolToSectionIdxs.find(CachedHashStringRef(parsedFuncName));
+-        if (sectionIdxsIt == rootSymbolToSectionIdxs.end())
+-          continue;
+-        if (verbose) {
+-          ++numResolvedProfiledFunctionRefs;
+-          uniqueResolvedProfiledFunctions.insert(
+-              CachedHashStringRef(parsedFuncName));
+-        }
+-        auto &sectionIdxs = sectionIdxsIt->second;
+-        // If the same symbol is found in multiple sections, they might be
+-        // identical, so we arbitrarily use the size from the first section.
+-        currentSize += D::getSize(*sections[*sectionIdxs.begin()]);
+-
+-        // Since BalancedPartitioning is sensitive to the initial order, we need
+-        // to explicitly define it to be ordered by earliest timestamp.
+-        for (unsigned sectionIdx : sectionIdxs) {
+-          auto [it, wasInserted] =
+-              sectionIdxToTimestamp.try_emplace(sectionIdx, timestamp);
+-          if (!wasInserted)
+-            it->getSecond() = std::min<size_t>(it->getSecond(), timestamp);
+-        }
+-
+-        if (timestamp >= cutoffTimestamp || currentSize >= cutoffSize) {
+-          ++maxUN;
+-          cutoffSize = 2 * currentSize;
+-          cutoffTimestamp = 2 * cutoffTimestamp;
+-        }
+-        for (unsigned sectionIdx : sectionIdxs)
+-          sectionIdxToFirstUN.try_emplace(sectionIdx, maxUN);
+-      }
+-      for (auto &[sectionIdx, firstUN] : sectionIdxToFirstUN)
+-        for (auto un = firstUN; un <= maxUN; ++un)
+-          startupSectionIdxUNs[sectionIdx].push_back(un);
+-      ++maxUN;
+-      sectionIdxToFirstUN.clear();
+-    }
++    lld::error("temporal profiles (--irpgo-profile) are not supported");
++    return DenseMap<const Section *, int>{};
+   }
+ 
+   // Compression grouping: for each section, find the winning spec among
+@@ -417,12 +350,6 @@
+            << totalOrderedSize << " bytes) using balanced partitioning:\n";
+     dbgs() << "  Functions for startup: " << numStartupSections << " ("
+            << startupSize << " bytes)\n";
+-    if (!profilePath.empty())
+-      dbgs() << "  Temporal profile function references: "
+-             << numResolvedProfiledFunctionRefs << " / "
+-             << numProfiledFunctionRefs << " resolved ("
+-             << uniqueResolvedProfiledFunctions.size() << " / "
+-             << uniqueProfiledFunctions.size() << " unique)\n";
+     dbgs() << "  Sections for compression: " << numCompressionSections << " ("
+            << compressionSize << " bytes)\n";
+     dbgs() << "  Compression groups: " << groupsForCompression.size() << "\n";
+@@ -432,54 +359,6 @@
+     dbgs() << "  Duplicate compression sections: "
+            << numDuplicateCompressionSections << " ("
+            << duplicateCompressionSize << " bytes)\n";
+-
+-    if (!profilePath.empty()) {
+-      // Evaluate this function order for startup
+-      StringMap<std::pair<uint64_t, uint64_t>> symbolToPageNumbers;
+-      const uint64_t pageSize = (1 << 14);
+-      uint64_t currentAddress = 0;
+-      for (const auto *isec : orderedSections) {
+-        for (auto *sym : static_cast<D *>(this)->getSymbols(*isec)) {
+-          uint64_t startAddress = currentAddress + D::getSymValue(*sym);
+-          uint64_t endAddress = startAddress + D::getSymSize(*sym);
+-          uint64_t firstPage = startAddress / pageSize;
+-          // I think the kernel might pull in a few pages when one it touched,
+-          // so it might be more accurate to force lastPage to be aligned by
+-          // 4?
+-          uint64_t lastPage = endAddress / pageSize;
+-          StringRef rootSymbol = D::getSymName(*sym);
+-          rootSymbol = lld::utils::getRootSymbol(rootSymbol);
+-          symbolToPageNumbers.try_emplace(rootSymbol, firstPage, lastPage);
+-          if (auto resolvedLinkageName = D::getResolvedLinkageName(rootSymbol))
+-            symbolToPageNumbers.try_emplace(resolvedLinkageName.value(),
+-                                            firstPage, lastPage);
+-        }
+-        currentAddress += D::getSize(*isec);
+-      }
+-
+-      ArrayRef traces(reader->getTemporalProfTraces());
+-      // The area under the curve F where F(t) is the total number of page
+-      // faults at step t.
+-      uint64_t area = 0;
+-      for (auto &trace : traces) {
+-        SmallSet<uint64_t, 0> touchedPages;
+-        for (unsigned step = 0; step < trace.FunctionNameRefs.size(); step++) {
+-          auto traceId = trace.FunctionNameRefs[step];
+-          auto [Filename, ParsedFuncName] =
+-              getParsedIRPGOName(reader->getSymtab().getFuncOrVarName(traceId));
+-          ParsedFuncName = lld::utils::getRootSymbol(ParsedFuncName);
+-          auto it = symbolToPageNumbers.find(ParsedFuncName);
+-          if (it != symbolToPageNumbers.end()) {
+-            auto &[firstPage, lastPage] = it->getValue();
+-            for (uint64_t i = firstPage; i <= lastPage; i++)
+-              touchedPages.insert(i);
+-          }
+-          area += touchedPages.size();
+-        }
+-      }
+-      dbgs() << "Average area under the page fault curve: "
+-             << (float)area / traces.size() << "\n";
+-    }
+   }
+ 
+   DenseMap<const Section *, int> sectionPriorities;
+--- a/lld/include/lld/Common/ErrorHandler.h
++++ b/lld/include/lld/Common/ErrorHandler.h
+@@ -77,10 +77,6 @@
+ #include "llvm/Support/raw_ostream.h"
+ #include <mutex>
+ 
+-namespace llvm {
+-class DiagnosticInfo;
+-}
+-
+ namespace lld {
+ 
+ llvm::raw_ostream &outs();
+@@ -172,7 +168,6 @@
+ 
+ [[noreturn]] void exitLld(int val);
+ 
+-void diagnosticHandler(const llvm::DiagnosticInfo &di);
+ void checkError(Error e);
+ void checkError(ErrorHandler &eh, Error e);
+ 
+--- a/lld/tools/lld/lld.cpp
++++ b/lld/tools/lld/lld.cpp
+@@ -10,18 +10,8 @@
+ // function is a thin wrapper which dispatches to the platform specific
+ // driver.
+ //
+-// lld is a single executable that contains four different linkers for ELF,
+-// COFF, WebAssembly and Mach-O. The main function dispatches according to
+-// argv[0] (i.e. command name). The most common name for each target is shown
+-// below:
+-//
+-//  - ld.lld:    ELF (Unix)
+-//  - ld64:      Mach-O (macOS)
+-//  - lld-link:  COFF (Windows)
+-//  - ld-wasm:   WebAssembly
+-//
+-// lld can be invoked as "lld" along with "-flavor" option. This is for
+-// backward compatibility and not recommended.
++// picolld contains only the ELF linker, invoked as ld.lld (or "lld -flavor
++// gnu").
+ //
+ //===----------------------------------------------------------------------===//
+ 
+@@ -33,9 +23,8 @@
+ #include "llvm/ADT/Twine.h"
+ #include "llvm/Support/CommandLine.h"
+ #include "llvm/Support/CrashRecoveryContext.h"
+-#include "llvm/Support/Driver.h"
++#include "llvm/Support/InitLLVM.h"
+ #include "llvm/Support/Path.h"
+-#include "llvm/Support/PluginLoader.h"
+ #include "llvm/Support/Process.h"
+ #include "llvm/TargetParser/Host.h"
+ #include "llvm/TargetParser/Triple.h"
+@@ -66,13 +55,12 @@
+   return v;
+ }
+ 
+-LLD_HAS_DRIVER(coff)
+ LLD_HAS_DRIVER(elf)
+-LLD_HAS_DRIVER(mingw)
+-LLD_HAS_DRIVER(macho)
+-LLD_HAS_DRIVER(wasm)
+ 
+-int lld_main(int argc, char **argv, const llvm::ToolContext &) {
++static const lld::DriverDef drivers[] = {{lld::Gnu, &lld::elf::link}};
++
++int main(int argc, char **argv) {
++  InitLLVM x(argc, argv);
+   sys::Process::UseANSIEscapeCodes(true);
+ 
+   if (::getenv("FORCE_LLD_DIAGNOSTICS_CRASH")) {
+@@ -87,7 +75,7 @@
+   // exception handling and no memory cleanup on exit.
+   if (!inTestVerbosity()) {
+     int r =
+-        lld::unsafeLldMain(args, llvm::outs(), llvm::errs(), LLD_ALL_DRIVERS,
++        lld::unsafeLldMain(args, llvm::outs(), llvm::errs(), drivers,
+                            /*exitEarly=*/true);
+     return r;
+   }
+@@ -100,7 +88,7 @@
+     inTestOutputDisabled = (i != 1);
+ 
+     // Execute one iteration.
+-    auto r = lldMain(args, llvm::outs(), llvm::errs(), LLD_ALL_DRIVERS);
++    auto r = lldMain(args, llvm::outs(), llvm::errs(), drivers);
+     if (!r.canRunAgain)
+       exitLld(r.retCode); // Exit now, can't re-execute again.
+ 

@@ -1,171 +1,239 @@
-# Check if lld is built as a standalone project.
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(lld)
-  cmake_minimum_required(VERSION 3.4.3)
+cmake_minimum_required(VERSION 3.20)
+project(picolld C CXX ASM)
 
-  set(CMAKE_INCLUDE_CURRENT_DIR ON)
-  set(LLD_BUILT_STANDALONE TRUE)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
-  find_program(LLVM_CONFIG_PATH "llvm-config" DOC "Path to llvm-config binary")
-  if(NOT LLVM_CONFIG_PATH)
-    message(FATAL_ERROR "llvm-config not found: specify LLVM_CONFIG_PATH")
+option(PICOLLD_ENABLE_ASSERTIONS "Enable assertions" OFF)
+set(PICOLLD_ENABLE_ZLIB AUTO CACHE STRING "Use zlib for compressed sections (ON, OFF, AUTO)")
+set(PICOLLD_ENABLE_ZSTD AUTO CACHE STRING "Use zstd for compressed sections (ON, OFF, AUTO)")
+# Version reported by --version and written to .comment.
+set(LLD_VERSION "24.0.0" CACHE STRING "LLD version string")
+set(LLD_VENDOR "" CACHE STRING "Vendor prefix for the version string")
+
+set(GEN ${CMAKE_CURRENT_BINARY_DIR}/include)
+
+#===----------------------------------------------------------------------===#
+# Host checks for llvm/Config/config.h
+#===----------------------------------------------------------------------===#
+include(CheckIncludeFile)
+include(CheckSymbolExists)
+include(CheckStructHasMember)
+include(CheckCSourceCompiles)
+
+find_package(Threads REQUIRED)
+set(CMAKE_REQUIRED_LIBRARIES Threads::Threads)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+endif()
+
+if(UNIX)
+  set(LLVM_ON_UNIX 1)
+endif()
+
+check_include_file(mach/mach.h HAVE_MACH_MACH_H)
+check_include_file(malloc/malloc.h HAVE_MALLOC_MALLOC_H)
+check_include_file(pthread.h HAVE_PTHREAD_H)
+check_include_file(sys/mman.h HAVE_SYS_MMAN_H)
+check_include_file(sysexits.h HAVE_SYSEXITS_H)
+check_include_file(unistd.h HAVE_UNISTD_H)
+check_include_file(sys/ioctl.h HAVE_SYS_IOCTL_H)
+check_include_file(execinfo.h HAVE_EXECINFO_H)
+
+check_symbol_exists(arc4random stdlib.h HAVE_DECL_ARC4RANDOM)
+check_symbol_exists(_Unwind_Backtrace unwind.h HAVE__UNWIND_BACKTRACE)
+check_symbol_exists(getpagesize unistd.h HAVE_GETPAGESIZE)
+check_symbol_exists(sysconf unistd.h HAVE_SYSCONF)
+check_symbol_exists(getrusage sys/resource.h HAVE_GETRUSAGE)
+check_symbol_exists(isatty unistd.h HAVE_ISATTY)
+check_symbol_exists(futimens sys/stat.h HAVE_FUTIMENS)
+check_symbol_exists(futimes sys/time.h HAVE_FUTIMES)
+check_symbol_exists(getauxval sys/auxv.h HAVE_GETAUXVAL)
+check_symbol_exists(sigaltstack signal.h HAVE_SIGALTSTACK)
+check_symbol_exists(mallinfo malloc.h HAVE_MALLINFO)
+check_symbol_exists(mallinfo2 malloc.h HAVE_MALLINFO2)
+check_symbol_exists(malloc_zone_statistics malloc/malloc.h HAVE_MALLOC_ZONE_STATISTICS)
+check_symbol_exists(posix_spawn spawn.h HAVE_POSIX_SPAWN)
+check_symbol_exists(pread unistd.h HAVE_PREAD)
+check_symbol_exists(sbrk unistd.h HAVE_SBRK)
+check_symbol_exists(strerror_r string.h HAVE_STRERROR_R)
+check_symbol_exists(setenv stdlib.h HAVE_SETENV)
+check_symbol_exists(pthread_getname_np pthread.h HAVE_PTHREAD_GETNAME_NP)
+check_symbol_exists(pthread_setname_np pthread.h HAVE_PTHREAD_SETNAME_NP)
+check_symbol_exists(pthread_rwlock_init pthread.h HAVE_PTHREAD_RWLOCK_INIT)
+check_symbol_exists(proc_pid_rusage libproc.h HAVE_PROC_PID_RUSAGE)
+set(CMAKE_REQUIRED_LIBRARIES ${CMAKE_DL_LIBS})
+check_symbol_exists(dlopen dlfcn.h HAVE_DLOPEN)
+unset(CMAKE_REQUIRED_LIBRARIES)
+check_struct_has_member("struct stat" st_mtimespec.tv_nsec sys/stat.h
+  HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC)
+check_struct_has_member("struct stat" st_mtim.tv_nsec sys/stat.h
+  HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC)
+
+set(ENABLE_BACKTRACES 1)
+if(HAVE_EXECINFO_H)
+  check_symbol_exists(backtrace execinfo.h HAVE_BACKTRACE)
+  set(BACKTRACE_HEADER execinfo.h)
+endif()
+set(LLVM_ENABLE_CRASH_DUMPS 0)
+set(BUG_REPORT_URL "https://github.com/llvm/llvm-project/issues/")
+set(PACKAGE_NAME picolld)
+set(PACKAGE_VERSION ${LLD_VERSION})
+execute_process(COMMAND ${CMAKE_C_COMPILER} -dumpmachine
+  OUTPUT_VARIABLE LLVM_HOST_TRIPLE OUTPUT_STRIP_TRAILING_WHITESPACE)
+set(LLVM_DEFAULT_TARGET_TRIPLE ${LLVM_HOST_TRIPLE})
+
+#===----------------------------------------------------------------------===#
+# Compression libraries
+#===----------------------------------------------------------------------===#
+set(LLVM_ENABLE_ZLIB 0)
+if(NOT PICOLLD_ENABLE_ZLIB STREQUAL "OFF")
+  if(PICOLLD_ENABLE_ZLIB STREQUAL "ON")
+    find_package(ZLIB REQUIRED)
+  else()
+    find_package(ZLIB)
   endif()
-
-  execute_process(COMMAND "${LLVM_CONFIG_PATH}"
-                          "--obj-root"
-                          "--includedir"
-                          "--cmakedir"
-                          "--src-root"
-                  RESULT_VARIABLE HAD_ERROR
-                  OUTPUT_VARIABLE LLVM_CONFIG_OUTPUT
-                  OUTPUT_STRIP_TRAILING_WHITESPACE)
-  if(HAD_ERROR)
-    message(FATAL_ERROR "llvm-config failed with status ${HAD_ERROR}")
-  endif()
-
-  string(REGEX REPLACE "[ \t]*[\r\n]+[ \t]*" ";" LLVM_CONFIG_OUTPUT "${LLVM_CONFIG_OUTPUT}")
-
-  list(GET LLVM_CONFIG_OUTPUT 0 OBJ_ROOT)
-  list(GET LLVM_CONFIG_OUTPUT 1 MAIN_INCLUDE_DIR)
-  list(GET LLVM_CONFIG_OUTPUT 2 LLVM_CMAKE_PATH)
-  list(GET LLVM_CONFIG_OUTPUT 3 MAIN_SRC_DIR)
-
-  set(LLVM_OBJ_ROOT ${OBJ_ROOT} CACHE PATH "path to LLVM build tree")
-  set(LLVM_MAIN_INCLUDE_DIR ${MAIN_INCLUDE_DIR} CACHE PATH "path to llvm/include")
-  set(LLVM_MAIN_SRC_DIR ${MAIN_SRC_DIR} CACHE PATH "Path to LLVM source tree")
-
-  file(TO_CMAKE_PATH ${LLVM_OBJ_ROOT} LLVM_BINARY_DIR)
-
-  if(NOT EXISTS "${LLVM_CMAKE_PATH}/LLVMConfig.cmake")
-    message(FATAL_ERROR "LLVMConfig.cmake not found")
-  endif()
-  include("${LLVM_CMAKE_PATH}/LLVMConfig.cmake")
-
-  list(APPEND CMAKE_MODULE_PATH "${LLVM_CMAKE_PATH}")
-
-  set(PACKAGE_VERSION "${LLVM_PACKAGE_VERSION}")
-  include_directories("${LLVM_BINARY_DIR}/include" ${LLVM_INCLUDE_DIRS})
-  link_directories(${LLVM_LIBRARY_DIRS})
-
-  set(LLVM_LIBRARY_OUTPUT_INTDIR ${CMAKE_BINARY_DIR}/${CMAKE_CFG_INTDIR}/lib${LLVM_LIBDIR_SUFFIX})
-  set(LLVM_RUNTIME_OUTPUT_INTDIR ${CMAKE_BINARY_DIR}/${CMAKE_CFG_INTDIR}/bin)
-  find_program(LLVM_TABLEGEN_EXE "llvm-tblgen" ${LLVM_TOOLS_BINARY_DIR} NO_DEFAULT_PATH)
-
-  include(AddLLVM)
-  include(TableGen)
-  include(HandleLLVMOptions)
-
-  if(LLVM_INCLUDE_TESTS)
-    include(FindPythonInterp)
-    if(NOT PYTHONINTERP_FOUND)
-      message(FATAL_ERROR
-"Unable to find Python interpreter, required for testing.
-
-Please install Python or specify the PYTHON_EXECUTABLE CMake variable.")
-    endif()
-
-    if(${PYTHON_VERSION_STRING} VERSION_LESS 2.7)
-      message(FATAL_ERROR "Python 2.7 or newer is required")
-    endif()
-
-    # Check prebuilt llvm/utils.
-    if(EXISTS ${LLVM_TOOLS_BINARY_DIR}/FileCheck${CMAKE_EXECUTABLE_SUFFIX}
-        AND EXISTS ${LLVM_TOOLS_BINARY_DIR}/not${CMAKE_EXECUTABLE_SUFFIX})
-      set(LLVM_UTILS_PROVIDED ON)
-    endif()
-
-    if(EXISTS ${LLVM_MAIN_SRC_DIR}/utils/lit/lit.py)
-      # Note: path not really used, except for checking if lit was found
-      set(LLVM_LIT ${LLVM_MAIN_SRC_DIR}/utils/lit/lit.py)
-      if(NOT LLVM_UTILS_PROVIDED)
-        add_subdirectory(${LLVM_MAIN_SRC_DIR}/utils/FileCheck utils/FileCheck)
-        add_subdirectory(${LLVM_MAIN_SRC_DIR}/utils/not utils/not)
-        set(LLVM_UTILS_PROVIDED ON)
-        set(LLD_TEST_DEPS FileCheck not)
-      endif()
-      set(UNITTEST_DIR ${LLVM_MAIN_SRC_DIR}/utils/unittest)
-      if(EXISTS ${UNITTEST_DIR}/googletest/include/gtest/gtest.h
-          AND NOT EXISTS ${LLVM_LIBRARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}gtest${CMAKE_STATIC_LIBRARY_SUFFIX}
-          AND EXISTS ${UNITTEST_DIR}/CMakeLists.txt)
-        add_subdirectory(${UNITTEST_DIR} utils/unittest)
-      endif()
-    else()
-      # Seek installed Lit.
-      find_program(LLVM_LIT
-                   NAMES llvm-lit lit.py lit
-                   PATHS "${LLVM_MAIN_SRC_DIR}/utils/lit"
-                   DOC "Path to lit.py")
-    endif()
-
-    if(LLVM_LIT)
-      # Define the default arguments to use with 'lit', and an option for the user
-      # to override.
-      set(LIT_ARGS_DEFAULT "-sv")
-      if (MSVC OR XCODE)
-        set(LIT_ARGS_DEFAULT "${LIT_ARGS_DEFAULT} --no-progress-bar")
-      endif()
-      set(LLVM_LIT_ARGS "${LIT_ARGS_DEFAULT}" CACHE STRING "Default options for lit")
-
-      # On Win32 hosts, provide an option to specify the path to the GnuWin32 tools.
-      if(WIN32 AND NOT CYGWIN)
-        set(LLVM_LIT_TOOLS_DIR "" CACHE PATH "Path to GnuWin32 tools")
-      endif()
-    else()
-      set(LLVM_INCLUDE_TESTS OFF)
-    endif()
+  if(ZLIB_FOUND)
+    set(LLVM_ENABLE_ZLIB 1)
   endif()
 endif()
 
-set(LLD_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-set(LLD_INCLUDE_DIR ${LLD_SOURCE_DIR}/include )
-set(LLD_BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR})
-
-# Compute the LLD version from the LLVM version.
-string(REGEX MATCH "[0-9]+\\.[0-9]+(\\.[0-9]+)?" LLD_VERSION
-  ${PACKAGE_VERSION})
-message(STATUS "LLD version: ${LLD_VERSION}")
-
-string(REGEX REPLACE "([0-9]+)\\.[0-9]+(\\.[0-9]+)?" "\\1" LLD_VERSION_MAJOR
-  ${LLD_VERSION})
-string(REGEX REPLACE "[0-9]+\\.([0-9]+)(\\.[0-9]+)?" "\\1" LLD_VERSION_MINOR
-  ${LLD_VERSION})
-
-# Configure the Version.inc file.
-configure_file(
-  ${CMAKE_CURRENT_SOURCE_DIR}/include/lld/Common/Version.inc.in
-  ${CMAKE_CURRENT_BINARY_DIR}/include/lld/Common/Version.inc)
-
-
-if (CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
-  message(FATAL_ERROR "In-source builds are not allowed. CMake would overwrite "
-"the makefiles distributed with LLVM. Please create a directory and run cmake "
-"from there, passing the path to this source directory as the last argument. "
-"This process created the file `CMakeCache.txt' and the directory "
-"`CMakeFiles'. Please delete them.")
+set(LLVM_ENABLE_ZSTD 0)
+if(NOT PICOLLD_ENABLE_ZSTD STREQUAL "OFF")
+  find_path(ZSTD_INCLUDE_DIR zstd.h)
+  find_library(ZSTD_LIBRARY NAMES zstd)
+  if(ZSTD_INCLUDE_DIR AND ZSTD_LIBRARY)
+    set(LLVM_ENABLE_ZSTD 1)
+  elseif(PICOLLD_ENABLE_ZSTD STREQUAL "ON")
+    message(FATAL_ERROR "zstd not found")
+  endif()
 endif()
 
-list (APPEND CMAKE_MODULE_PATH "${LLD_SOURCE_DIR}/cmake/modules")
+#===----------------------------------------------------------------------===#
+# Generated headers
+#===----------------------------------------------------------------------===#
+set(LLVM_ENABLE_THREADS 1)
+set(LLVM_HAS_ATOMICS 1)
+set(LLVM_ENABLE_LZMA 0)
+set(LLVM_UNREACHABLE_OPTIMIZE 1)
+set(LLVM_ENABLE_IO_SANDBOX 0)
+set(LLVM_ENABLE_DEBUGLOC_TRACKING_ORIGIN 0)
+set(LLVM_ENABLE_REVERSE_ITERATION 0)
+if(PICOLLD_ENABLE_ASSERTIONS)
+  set(LLVM_ENABLE_ABI_BREAKING_CHECKS 1)
+  set(LLVM_ENABLE_DUMP 1)
+else()
+  set(LLVM_ENABLE_ABI_BREAKING_CHECKS 0)
+endif()
+string(REPLACE "." ";" _lld_version_list ${LLD_VERSION})
+list(GET _lld_version_list 0 LLVM_VERSION_MAJOR)
+list(GET _lld_version_list 1 LLVM_VERSION_MINOR)
+list(GET _lld_version_list 2 LLVM_VERSION_PATCH)
 
-include(AddLLD)
+set(LLVM_CONFIG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm/include/llvm/Config)
+configure_file(${LLVM_CONFIG_DIR}/config.h.cmake ${GEN}/llvm/Config/config.h)
+configure_file(${LLVM_CONFIG_DIR}/llvm-config.h.cmake
+  ${GEN}/llvm/Config/llvm-config.h)
+configure_file(${LLVM_CONFIG_DIR}/abi-breaking.h.cmake
+  ${GEN}/llvm/Config/abi-breaking.h)
+file(WRITE ${GEN}/llvm/Support/VCSRevision.h.tmp
+  "#undef LLVM_REVISION\n#undef LLVM_REPOSITORY\n")
+configure_file(${GEN}/llvm/Support/VCSRevision.h.tmp
+  ${GEN}/llvm/Support/VCSRevision.h COPYONLY)
+if(LLD_VENDOR)
+  set(_lld_vendor_def "#define LLD_VENDOR \"${LLD_VENDOR}\"\n")
+endif()
+file(WRITE ${GEN}/VCSVersion.inc.tmp
+  "#undef LLD_REVISION\n#undef LLD_REPOSITORY\n${_lld_vendor_def}")
+configure_file(${GEN}/VCSVersion.inc.tmp ${GEN}/VCSVersion.inc COPYONLY)
+configure_file(lld/include/lld/Common/Version.inc.in
+  ${GEN}/lld/Common/Version.inc)
 
-option(LLD_BUILD_TOOLS
-  "Build the lld tools. If OFF, just generate build targets." ON)
+#===----------------------------------------------------------------------===#
+# Compiler flags
+#===----------------------------------------------------------------------===#
+add_compile_definitions(__STDC_CONSTANT_MACROS __STDC_FORMAT_MACROS
+  __STDC_LIMIT_MACROS)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_compile_definitions(_GNU_SOURCE)
+endif()
+if(PICOLLD_ENABLE_ASSERTIONS)
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-UNDEBUG>)
+endif()
+add_compile_options(-ffunction-sections -fdata-sections
+  $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+  $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
+  $<$<COMPILE_LANGUAGE:CXX>:-fvisibility-inlines-hidden>)
+include_directories(${GEN}
+  ${CMAKE_CURRENT_SOURCE_DIR}/llvm/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/lld/include)
 
-include_directories(BEFORE
-  ${CMAKE_CURRENT_BINARY_DIR}/include
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-  )
+#===----------------------------------------------------------------------===#
+# Vendored LLVM libraries
+#===----------------------------------------------------------------------===#
+set(LLVM_LIB ${CMAKE_CURRENT_SOURCE_DIR}/llvm/lib)
+file(GLOB llvm_sources CONFIGURE_DEPENDS
+  ${LLVM_LIB}/BinaryFormat/*.cpp
+  ${LLVM_LIB}/DebugInfo/DWARF/*.cpp
+  ${LLVM_LIB}/DebugInfo/DWARF/LowLevel/*.cpp
+  ${LLVM_LIB}/Demangle/*.cpp
+  ${LLVM_LIB}/MC/*.cpp
+  ${LLVM_LIB}/Object/*.cpp
+  ${LLVM_LIB}/Option/*.cpp
+  ${LLVM_LIB}/Support/*.cpp
+  ${LLVM_LIB}/Support/*.c
+  ${LLVM_LIB}/TargetParser/*.cpp
+  ${LLVM_LIB}/Transforms/Utils/*.cpp)
 
-if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
-  install(DIRECTORY include/
-    DESTINATION include
-    FILES_MATCHING
-    PATTERN "*.h"
-    PATTERN ".svn" EXCLUDE
-    )
+set(BLAKE3 ${LLVM_LIB}/Support/BLAKE3)
+list(APPEND llvm_sources ${BLAKE3}/blake3.c ${BLAKE3}/blake3_dispatch.c
+  ${BLAKE3}/blake3_portable.c ${BLAKE3}/blake3_neon.c)
+check_symbol_exists(__x86_64__ "" PICOLLD_X86_64)
+if(PICOLLD_X86_64 AND NOT WIN32)
+  list(APPEND llvm_sources
+    ${BLAKE3}/blake3_sse2_x86-64_unix.S
+    ${BLAKE3}/blake3_sse41_x86-64_unix.S
+    ${BLAKE3}/blake3_avx2_x86-64_unix.S
+    ${BLAKE3}/blake3_avx512_x86-64_unix.S)
+  set_source_files_properties(${BLAKE3}/blake3_avx512_x86-64_unix.S
+    PROPERTIES COMPILE_OPTIONS "-mavx512vl")
+else()
+  set_source_files_properties(${BLAKE3}/blake3_dispatch.c PROPERTIES
+    COMPILE_DEFINITIONS
+    "BLAKE3_NO_AVX512;BLAKE3_NO_AVX2;BLAKE3_NO_SSE41;BLAKE3_NO_SSE2")
 endif()
 
-add_subdirectory(Common)
-add_subdirectory(tools/lld)
+add_library(picollvm STATIC ${llvm_sources})
+target_link_libraries(picollvm PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+if(LLVM_ENABLE_ZLIB)
+  target_link_libraries(picollvm PUBLIC ZLIB::ZLIB)
+endif()
+if(LLVM_ENABLE_ZSTD)
+  target_include_directories(picollvm PRIVATE ${ZSTD_INCLUDE_DIR})
+  target_link_libraries(picollvm PUBLIC ${ZSTD_LIBRARY})
+endif()
 
-add_subdirectory(ELF)
+#===----------------------------------------------------------------------===#
+# lld
+#===----------------------------------------------------------------------===#
+file(GLOB lld_sources CONFIGURE_DEPENDS
+  lld/Common/*.cpp
+  lld/ELF/*.cpp
+  lld/ELF/Arch/*.cpp
+  lld/tools/lld/lld.cpp)
+add_executable(ld.lld ${lld_sources})
+target_include_directories(ld.lld PRIVATE lld/ELF)
+target_link_libraries(ld.lld PRIVATE picollvm)
+if(APPLE)
+  target_link_options(ld.lld PRIVATE -Wl,-dead_strip)
+else()
+  target_link_options(ld.lld PRIVATE -Wl,--gc-sections)
+endif()
+set_target_properties(ld.lld PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin)
+
+install(TARGETS ld.lld RUNTIME DESTINATION bin)
