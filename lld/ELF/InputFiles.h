@@ -52,7 +52,7 @@ public:
 protected:
   std::unique_ptr<Symbol *[]> symbols;
   size_t numSymbols = 0;
-  SmallVector<InputSectionBase *, 0> sections;
+  ArenaVector<InputSectionBase *> sections;
 
 public:
   enum Kind : uint8_t {
@@ -317,7 +317,7 @@ private:
 
   // Section indices of kept SHT_GROUP sections, recorded by parse() in
   // ascending order, to be used by the parallel initializeSections().
-  SmallVector<uint32_t, 0> keptGroups;
+  ArenaVector<uint32_t> keptGroups;
 };
 
 // .so file.

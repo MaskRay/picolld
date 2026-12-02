@@ -87,7 +87,7 @@ MergeInputSection *elf::createCommentSection(Ctx &ctx) {
   auto *sec =
       make<MergeInputSection>(ctx, ".comment", SHT_PROGBITS,
                               SHF_MERGE | SHF_STRINGS, 1, getVersion(ctx));
-  sec->splitIntoPieces();
+  sec->splitIntoPieces(ctx.arena());
   return sec;
 }
 
@@ -284,7 +284,8 @@ void EhFrameSection::finalizeContents() {
   for (EhInputSection *sec : sections) {
     if (!sec->isLive())
       continue;
-    for (EhSectionPiece &cie : sec->cies) {
+    sec->cieOutputOffs.resize_for_overwrite(ctx.arena(), sec->cies.size());
+    for (auto [i, cie] : llvm::enumerate(sec->cies)) {
       Symbol *personality = nullptr;
       if (cie.firstRelocation != unsigned(-1))
         personality = sec->rels[cie.firstRelocation].sym;
@@ -299,7 +300,7 @@ void EhFrameSection::finalizeContents() {
         if (enc != DW_EH_PE_absptr && enc != DW_EH_PE_pcrel)
           Err(ctx) << "unknown FDE size encoding";
       }
-      sec->cieOutputOffs.push_back(it->second);
+      sec->cieOutputOffs[i] = it->second;
     }
   }
 
@@ -2037,31 +2038,89 @@ void SymbolTableBaseSection::finalizeContents() {
 // global, or a thunk/errata patch added later). Move these after the per-file
 // groups, behind the synthetic STT_FILE synthSttFileSym.
 void SymbolTableBaseSection::sortSymTabSymbols() {
-  MapVector<InputFile *, SmallVector<SymbolTableEntry, 0>> fileToLocals;
-  SmallVector<SymbolTableEntry, 0> localized, globals;
-  SymbolTableEntry fileEntry{};
-  for (size_t i = 0, e = symbols.size(); i != e; ++i) {
-    const SymbolTableEntry &s = symbols[i];
-    if (!s.sym->isLocal())
-      globals.push_back(s);
-    else if (s.sym == synthSttFileSym)
-      fileEntry = s;
-    else if (synthSttFileSym && i >= firstGlobalIdx)
-      localized.push_back(s);
-    else
-      fileToLocals[s.sym->file].push_back(s);
+  Arena &temp = ctx.temp();
+  ArenaScope tempScope(temp);
+  const size_t n = symbols.size();
+
+  // Fast path for the layout that demoteAndCopyLocalSymbols and
+  // maybeAddSttFile create: locals grouped by file before firstGlobalIdx, then
+  // localized symbols, globals and synthSttFileSym interleaved. Partition the
+  // tail stably in place, moving only the globals out of line. Each localized
+  // entry is written one slot late so that synthSttFileSym can lead them.
+  if (synthSttFileSym && firstGlobalIdx < n) {
+    size_t fileIdx = n;
+    while (fileIdx != firstGlobalIdx &&
+           symbols[fileIdx - 1].sym != synthSttFileSym)
+      --fileIdx;
+    bool grouped = fileIdx != firstGlobalIdx;
+    DenseSet<InputFile *> seen;
+    for (size_t i = 0; grouped && i != firstGlobalIdx; ++i) {
+      Symbol *sym = symbols[i].sym;
+      grouped =
+          sym->isLocal() && ((i && sym->file == symbols[i - 1].sym->file) ||
+                             seen.insert(sym->file).second);
+    }
+    if (grouped) {
+      ArenaVector<SymbolTableEntry> globals;
+      SymbolTableEntry carry = symbols[fileIdx - 1];
+      size_t w = firstGlobalIdx;
+      for (size_t i = firstGlobalIdx; i != n; ++i) {
+        SymbolTableEntry e = symbols[i];
+        if (!e.sym->isLocal())
+          globals.push_back(temp, e);
+        else if (e.sym != synthSttFileSym)
+          symbols[w++] = std::exchange(carry, e);
+      }
+      symbols[w++] = carry;
+      getParent()->info = w + 1;
+      std::copy(globals.begin(), globals.end(), symbols.begin() + w);
+      return;
+    }
   }
 
-  auto i = symbols.begin();
-  for (auto &p : fileToLocals)
-    for (SymbolTableEntry &entry : p.second)
-      *i++ = entry;
-  if (synthSttFileSym) {
-    *i++ = fileEntry;
-    i = std::copy(localized.begin(), localized.end(), i);
+  // General case: a stable counting sort by group key, with one group per
+  // file in order of first appearance, then synthSttFileSym, the localized
+  // symbols and the globals.
+  enum : uint32_t { SttFile = UINT32_MAX - 2, Localized, Global };
+  ArenaVector<uint32_t> keys, counts;
+  keys.resize_for_overwrite(temp, n);
+  DenseMap<InputFile *, uint32_t> fileToKey;
+  uint32_t numSpecial[3] = {};
+  for (size_t i = 0; i != n; ++i) {
+    Symbol *sym = symbols[i].sym;
+    uint32_t key;
+    if (!sym->isLocal()) {
+      key = Global;
+    } else if (sym == synthSttFileSym) {
+      key = SttFile;
+    } else if (synthSttFileSym && i >= firstGlobalIdx) {
+      key = Localized;
+    } else if (i && keys[i - 1] < SttFile &&
+               sym->file == symbols[i - 1].sym->file) {
+      key = keys[i - 1];
+    } else {
+      auto [it, inserted] = fileToKey.try_emplace(sym->file, counts.size());
+      if (inserted)
+        counts.push_back(temp, 0);
+      key = it->second;
+    }
+    ++(key >= SttFile ? numSpecial[key - SttFile] : counts[key]);
+    keys[i] = key;
   }
-  getParent()->info = i - symbols.begin() + 1;
-  std::copy(globals.begin(), globals.end(), i);
+  uint32_t off = 0;
+  for (uint32_t &c : counts)
+    off += std::exchange(c, off);
+  uint32_t specialOff[3];
+  for (size_t k = 0; k != 3; ++k)
+    specialOff[k] = off, off += numSpecial[k];
+  ArenaVector<SymbolTableEntry> sorted;
+  sorted.resize_for_overwrite(temp, n);
+  for (size_t i = 0; i != n; ++i) {
+    uint32_t k = keys[i];
+    sorted[k >= SttFile ? specialOff[k - SttFile]++ : counts[k]++] = symbols[i];
+  }
+  std::copy(sorted.begin(), sorted.end(), symbols.begin());
+  getParent()->info = n - numSpecial[Global - SttFile] + 1;
 }
 
 // A symbol converted to STB_LOCAL cannot be reliably attributed to a file:
@@ -2646,6 +2705,61 @@ static uint32_t computeGdbHash(StringRef s) {
   for (uint8_t c : s)
     h = h * 67 + toLower(c) - 113;
   return h;
+}
+
+namespace {
+// For k bytes, computeGdbHash multiplies the hash by mul[k] and subtracts
+// bias[k] in total.
+struct GdbHashTables {
+  uint32_t mul[9], bias[9];
+  constexpr GdbHashTables() : mul(), bias() {
+    mul[0] = 1;
+    for (int i = 1; i <= 8; ++i) {
+      mul[i] = mul[i - 1] * 67;
+      bias[i] = bias[i - 1] + 113 * mul[i - 1];
+    }
+  }
+};
+} // namespace
+static constexpr GdbHashTables gdbHashTables;
+
+// Return the sum of toLower(c_i) * 67^(7-i) over the 8 bytes of x as chars
+// (signed or not, like computeGdbHash), lowercasing all bytes at once. NUL
+// bytes contribute nothing.
+static uint32_t gdbHash8(uint64_t x) {
+  constexpr uint64_t ones = 0x0101010101010101;
+  uint64_t low7 = x & (ones * 0x7f);
+  uint64_t upper = (low7 + ones * (0x80 - 'A')) &
+                   ~(low7 + ones * (0x80 - 'Z' - 1)) & ~x & (ones * 0x80);
+  x |= upper >> 2;
+  const uint32_t *m = gdbHashTables.mul;
+  auto c = [&](int i) -> uint32_t { return char(x >> (8 * i)); };
+  return ((c(0) * m[7] + c(1) * m[6]) + (c(2) * m[5] + c(3) * m[4])) +
+         ((c(4) * m[3] + c(5) * m[2]) + (c(6) * m[1] + c(7)));
+}
+
+// Hash the NUL-terminated string at p like computeGdbHash, eight bytes at a
+// time, and return its end. Stop at `end` if there is no NUL before it.
+static const char *hashGdbName(const char *p, const char *end,
+                               const char *bufEnd, uint32_t &hash) {
+  constexpr uint64_t ones = 0x0101010101010101;
+  const GdbHashTables &t = gdbHashTables;
+  uint32_t h = 0;
+  for (; p < end && bufEnd - p >= 8; p += 8) {
+    uint64_t x = endian::read64le(p);
+    if (uint64_t zero = (x - ones) & ~x & (ones * 0x80)) {
+      unsigned k = llvm::countr_zero(zero) / 8;
+      if (k)
+        h = h * t.mul[k] + gdbHash8(x << (64 - 8 * k)) - t.bias[k];
+      hash = h;
+      return p + k;
+    }
+    h = h * t.mul[8] + gdbHash8(x) - t.bias[8];
+  }
+  for (; p < end && *p; ++p)
+    h = h * 67 + toLower(*p) - 113;
+  hash = h;
+  return p;
 }
 
 // 4-byte alignment ensures that values in the hash lookup table and the name
@@ -3289,48 +3403,145 @@ readAddressAreas(Ctx &ctx, DWARFContext &dwarf, InputSection *sec) {
   return ret;
 }
 
+// Parse a well-formed 32-bit DWARF .debug_gnu_pub{names,types} section
+// directly into `ret`, computing each name's hash while finding its end.
+// Return false on anything unusual, and let DWARFDebugPubTable handle it.
 template <class ELFT>
-static SmallVector<GdbIndexSection::NameAttrEntry, 0>
-readPubNamesAndTypes(Ctx &ctx, const LLDDwarfObj<ELFT> &obj,
+static bool
+readGnuPubFast(const LLDDwarfObj<ELFT> &obj, const LLDDWARFSection &pub,
+               const SmallVectorImpl<GdbIndexSection::CuEntry> &cus,
+               SmallVectorImpl<GdbIndexSection::NameAttrEntry> &ret) {
+  constexpr endianness e = ELFT::Endianness;
+  DWARFDataExtractor data(obj, pub, e == endianness::little,
+                          ELFT::Is64Bits ? 8 : 4);
+  const char *buf = pub.Data.data();
+  const uint64_t size = pub.Data.size();
+  for (uint64_t off = 0; off != size;) {
+    // unit_length, version, debug_info_offset and debug_info_length.
+    if (size - off < 14)
+      return false;
+    uint64_t len = endian::read32<e>(buf + off);
+    if (len < 10 || len > size - off - 4)
+      return false;
+    const uint64_t end = off + 4 + len;
+    uint64_t c = off + 6;
+    uint64_t cuOffset = data.getRelocatedValue(4, &c);
+    c += 4;
+    uint32_t cuIdx = llvm::partition_point(cus,
+                                           [&](GdbIndexSection::CuEntry cu) {
+                                             return cu.cuOffset < cuOffset;
+                                           }) -
+                     cus.begin();
+    for (;;) {
+      // A 4-byte DIE offset, or 0 to terminate the set.
+      if (end - c < 4)
+        return false;
+      uint32_t dieRef = endian::read32<e>(buf + c);
+      c += 4;
+      if (dieRef == 0)
+        break;
+      // A descriptor byte and a NUL-terminated name.
+      if (end - c < 2)
+        return false;
+      uint8_t desc = buf[c++];
+      const char *name = buf + c;
+      uint32_t h;
+      const char *nul = hashGdbName(name, buf + end, buf + size, h);
+      if (nul >= buf + end)
+        return false;
+      c = nul + 1 - buf;
+      ret.push_back({CachedHashStringRef(StringRef(name, nul - name), h),
+                     uint32_t(desc & 0xf0) << 24 | cuIdx});
+    }
+    if (c != end)
+      return false;
+    off = end;
+  }
+  return true;
+}
+
+// .gdb_index symbols are sharded by the high bits of the name hash, so that
+// shards can be built in parallel.
+static constexpr size_t gdbNumShards = 32;
+static size_t getGdbShard(const GdbIndexSection::NameAttrEntry &e) {
+  return e.name.hash() >> (32 - llvm::countr_zero(gdbNumShards));
+}
+
+namespace {
+// The name entries of one file, grouped by shard: those of shard i are
+// entries[shardBegin[i], shardBegin[i + 1]).
+struct GdbNameEntries {
+  ArenaVector<GdbIndexSection::NameAttrEntry> entries;
+  uint32_t shardBegin[gdbNumShards + 1];
+};
+} // namespace
+
+// Read a file's name entries into the reusable buffer `scratch`, then copy them
+// into `arena` grouped by shard, so that each shard's builder reads only its
+// own entries.
+template <class ELFT>
+static GdbNameEntries
+readPubNamesAndTypes(Ctx &ctx, Arena &arena,
+                     SmallVectorImpl<GdbIndexSection::NameAttrEntry> &scratch,
+                     const LLDDwarfObj<ELFT> &obj,
                      const SmallVectorImpl<GdbIndexSection::CuEntry> &cus) {
   const LLDDWARFSection &pubNames = obj.getGnuPubnamesSection();
   const LLDDWARFSection &pubTypes = obj.getGnuPubtypesSection();
 
-  SmallVector<GdbIndexSection::NameAttrEntry, 0> ret;
-  for (const LLDDWARFSection *pub : {&pubNames, &pubTypes}) {
-    DWARFDataExtractor data(obj, *pub, ELFT::Endianness == endianness::little,
-                            ELFT::Is64Bits ? 8 : 4);
-    DWARFDebugPubTable table;
-    table.extract(data, /*GnuStyle=*/true, [&](Error e) {
-      Warn(ctx) << pub->sec << ": " << std::move(e);
-    });
-    for (const DWARFDebugPubTable::Set &set : table.getData()) {
-      // The value written into the constant pool is kind << 24 | cuIndex. As we
-      // don't know how many compilation units precede this object to compute
-      // cuIndex, we compute (kind << 24 | cuIndexInThisObject) instead, and add
-      // the number of preceding compilation units later.
-      uint32_t i = llvm::partition_point(cus,
-                                         [&](GdbIndexSection::CuEntry cu) {
-                                           return cu.cuOffset < set.Offset;
-                                         }) -
-                   cus.begin();
-      for (const DWARFDebugPubTable::Entry &ent : set.Entries)
-        ret.push_back({{ent.Name, computeGdbHash(ent.Name)},
-                       (ent.Descriptor.toBits() << 24) | i});
+  scratch.clear();
+  if (!readGnuPubFast<ELFT>(obj, pubNames, cus, scratch) ||
+      !readGnuPubFast<ELFT>(obj, pubTypes, cus, scratch)) {
+    scratch.clear();
+    for (const LLDDWARFSection *pub : {&pubNames, &pubTypes}) {
+      DWARFDataExtractor data(obj, *pub, ELFT::Endianness == endianness::little,
+                              ELFT::Is64Bits ? 8 : 4);
+      DWARFDebugPubTable table;
+      table.extract(data, /*GnuStyle=*/true, [&](Error e) {
+        Warn(ctx) << pub->sec << ": " << std::move(e);
+      });
+      for (const DWARFDebugPubTable::Set &set : table.getData()) {
+        // The value written into the constant pool is kind << 24 | cuIndex. As
+        // we don't know how many compilation units precede this object to
+        // compute cuIndex, we compute (kind << 24 | cuIndexInThisObject)
+        // instead, and add the number of preceding compilation units later.
+        uint32_t i = llvm::partition_point(cus,
+                                           [&](GdbIndexSection::CuEntry cu) {
+                                             return cu.cuOffset < set.Offset;
+                                           }) -
+                     cus.begin();
+        for (const DWARFDebugPubTable::Entry &ent : set.Entries)
+          scratch.push_back({{ent.Name, computeGdbHash(ent.Name)},
+                             (ent.Descriptor.toBits() << 24) | i});
+      }
     }
   }
+
+  // A stable counting sort by shard.
+  GdbNameEntries ret;
+  uint32_t pos[gdbNumShards] = {};
+  for (const GdbIndexSection::NameAttrEntry &e : scratch)
+    ++pos[getGdbShard(e)];
+  uint32_t off = 0;
+  for (size_t i = 0; i != gdbNumShards; ++i) {
+    ret.shardBegin[i] = off;
+    off += std::exchange(pos[i], off);
+  }
+  ret.shardBegin[gdbNumShards] = off;
+  ret.entries.resize_for_overwrite(arena, scratch.size());
+  for (const GdbIndexSection::NameAttrEntry &e : scratch)
+    ret.entries[pos[getGdbShard(e)]++] = e;
   return ret;
 }
 
 // Create a list of symbols from a given list of symbol names and types
-// by uniquifying them by name.
-static std::pair<SmallVector<GdbIndexSection::GdbSymbol, 0>, size_t>
-createSymbols(
-    Ctx &ctx,
-    ArrayRef<SmallVector<GdbIndexSection::NameAttrEntry, 0>> nameAttrs,
-    const SmallVector<GdbIndexSection::GdbChunk, 0> &chunks) {
+// by uniquifying them by name. The CU vectors are concatenated into cuVectors.
+static std::pair<ArenaVector<GdbIndexSection::GdbSymbol>, size_t>
+createSymbols(Ctx &ctx, ArrayRef<GdbNameEntries> nameAttrs,
+              const SmallVector<GdbIndexSection::GdbChunk, 0> &chunks,
+              SmallVector<uint32_t, 0> &cuVectors) {
   using GdbSymbol = GdbIndexSection::GdbSymbol;
   using NameAttrEntry = GdbIndexSection::NameAttrEntry;
+  constexpr size_t numShards = gdbNumShards;
 
   // For each chunk, compute the number of compilation units preceding it.
   uint32_t cuIdx = 0;
@@ -3342,64 +3553,92 @@ createSymbols(
 
   // Collect the compilation unitss for each unique name. Speed it up using
   // multi-threading as the number of symbols can be in the order of millions.
-  // Shard GdbSymbols by hash's high bits.
-  constexpr size_t numShards = 32;
-  const size_t concurrency =
-      llvm::bit_floor(std::min<size_t>(ctx.arg.threadCount, numShards));
-  const size_t shift = 32 - llvm::countr_zero(numShards);
+  // Each shard records (symbol index, CU vector element) pairs, which are
+  // grouped by symbol below.
   auto map =
       std::make_unique<DenseMap<CachedHashStringRef, size_t>[]>(numShards);
   auto symbols = std::make_unique<SmallVector<GdbSymbol, 0>[]>(numShards);
-  parallelFor(0, concurrency, [&](size_t threadId) {
-    uint32_t i = 0;
-    for (ArrayRef<NameAttrEntry> entries : nameAttrs) {
-      for (const NameAttrEntry &ent : entries) {
-        size_t shardId = ent.name.hash() >> shift;
-        if ((shardId & (concurrency - 1)) != threadId)
-          continue;
-
+  struct SymCu {
+    uint32_t symIdx, cu;
+  };
+  auto pairs = std::make_unique<ArenaVector<SymCu>[]>(numShards);
+  parallelFor(0, numShards, [&](size_t shardId) {
+    size_t numEntries = 0;
+    for (const GdbNameEntries &f : nameAttrs)
+      numEntries += f.shardBegin[shardId + 1] - f.shardBegin[shardId];
+    pairs[shardId].resize_for_overwrite(ctx.temp(), numEntries);
+    auto *out = pairs[shardId].begin();
+    for (auto [i, f] : llvm::enumerate(nameAttrs)) {
+      for (const NameAttrEntry &ent :
+           ArrayRef(f.entries.begin() + f.shardBegin[shardId],
+                    f.entries.begin() + f.shardBegin[shardId + 1])) {
         uint32_t v = ent.cuIndexAndAttrs + cuIdxs[i];
         auto [it, inserted] =
             map[shardId].try_emplace(ent.name, symbols[shardId].size());
         if (inserted)
-          symbols[shardId].push_back({ent.name, {v}, 0, 0});
-        else
-          symbols[shardId][it->second].cuVector.push_back(v);
+          symbols[shardId].push_back({ent.name, 0, 0, 0, 0});
+        ++symbols[shardId][it->second].cuCount;
+        *out++ = {uint32_t(it->second), v};
       }
-      ++i;
     }
   });
 
-  size_t numSymbols = 0;
-  for (ArrayRef<GdbSymbol> v : ArrayRef(symbols.get(), numShards))
-    numSymbols += v.size();
-
-  // The return type is a flattened vector, so we'll copy each vector
-  // contents to Ret.
-  SmallVector<GdbSymbol, 0> ret;
-  ret.reserve(numSymbols);
-  for (SmallVector<GdbSymbol, 0> &vec :
-       MutableArrayRef(symbols.get(), numShards))
-    for (GdbSymbol &sym : vec)
-      ret.push_back(std::move(sym));
-
-  // CU vectors and symbol names are adjacent in the output file.
-  // We can compute their offsets in the output file now.
-  size_t off = 0;
-  for (GdbSymbol &sym : ret) {
-    sym.cuVectorOff = off;
-    off += (sym.cuVector.size() + 1) * 4;
+  // Group the pairs by symbol with a stable counting sort. Also sum the sizes
+  // of each shard's CU vectors and names in the constant pool.
+  size_t symBase[numShards + 1], cuBase[numShards + 1];
+  symBase[0] = cuBase[0] = 0;
+  for (size_t i = 0; i != numShards; ++i) {
+    symBase[i + 1] = symBase[i] + symbols[i].size();
+    cuBase[i + 1] = cuBase[i] + pairs[i].size();
   }
-  for (GdbSymbol &sym : ret) {
-    sym.nameOff = off;
-    off += sym.name.size() + 1;
+  cuVectors.resize_for_overwrite(cuBase[numShards]);
+  size_t cuBytes[numShards], nameBytes[numShards];
+  parallelFor(0, numShards, [&](size_t shardId) {
+    // Set cuBegin to the end of each CU vector, then fill the CU vectors
+    // backwards so that cuBegin ends up at the start.
+    uint32_t end = cuBase[shardId];
+    size_t names = 0;
+    for (GdbSymbol &sym : symbols[shardId]) {
+      end += sym.cuCount;
+      sym.cuBegin = end;
+      names += sym.name.size() + 1;
+    }
+    for (auto [symIdx, v] : llvm::reverse(pairs[shardId]))
+      cuVectors[--symbols[shardId][symIdx].cuBegin] = v;
+    cuBytes[shardId] = (symbols[shardId].size() + pairs[shardId].size()) * 4;
+    nameBytes[shardId] = names;
+  });
+
+  // Concatenate the shards. CU vectors and symbol names are adjacent in the
+  // output file, so their offsets can be computed now.
+  size_t cuOff[numShards], nameOff[numShards], off = 0;
+  for (size_t i = 0; i != numShards; ++i) {
+    cuOff[i] = off;
+    off += cuBytes[i];
   }
+  for (size_t i = 0; i != numShards; ++i) {
+    nameOff[i] = off;
+    off += nameBytes[i];
+  }
+  ArenaVector<GdbSymbol> ret;
+  ret.resize_for_overwrite(ctx.arena(), symBase[numShards]);
+  parallelFor(0, numShards, [&](size_t shardId) {
+    size_t c = cuOff[shardId], n = nameOff[shardId];
+    GdbSymbol *out = ret.data() + symBase[shardId];
+    for (GdbSymbol sym : symbols[shardId]) {
+      sym.cuVectorOff = c;
+      c += (size_t(sym.cuCount) + 1) * 4;
+      sym.nameOff = n;
+      n += sym.name.size() + 1;
+      *out++ = sym;
+    }
+  });
   // If off overflows, the last symbol's nameOff likely overflows.
   if (!isUInt<32>(off))
     Err(ctx) << "--gdb-index: constant pool size (" << off
              << ") exceeds UINT32_MAX";
 
-  return {ret, off};
+  return {std::move(ret), off};
 }
 
 // Returns a newly-created .gdb_index section.
@@ -3432,8 +3671,13 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
     return !s->isLive();
   });
 
+  // The name entries are temporaries that createSymbols consumes.
+  TempScope tempScope(ctx);
   SmallVector<GdbChunk, 0> chunks(files.size());
-  SmallVector<SmallVector<NameAttrEntry, 0>, 0> nameAttrs(files.size());
+  SmallVector<GdbNameEntries, 0> nameAttrs(files.size());
+  // A reusable parse buffer for each thread.
+  auto scratch =
+      std::make_unique<SmallVector<NameAttrEntry, 0>[]>(ctx.numArenas);
 
   parallelForFineGrained(files.size(), [&](size_t i) {
     // To keep memory usage low, we don't want to keep cached DWARFContext, so
@@ -3448,13 +3692,14 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
     chunks[i].compilationUnits = readCuList(dwarf);
     chunks[i].addressAreas = readAddressAreas(ctx, dwarf, chunks[i].sec);
     nameAttrs[i] =
-        readPubNamesAndTypes<ELFT>(ctx, dobj, chunks[i].compilationUnits);
+        readPubNamesAndTypes<ELFT>(ctx, ctx.temp(), scratch[ctx.arenaIndex()],
+                                   dobj, chunks[i].compilationUnits);
   });
 
   auto ret = std::make_unique<GdbIndexSection>(ctx);
   ret->chunks = std::move(chunks);
   std::tie(ret->symbols, ret->size) =
-      createSymbols(ctx, nameAttrs, ret->chunks);
+      createSymbols(ctx, nameAttrs, ret->chunks, ret->cuVectors);
 
   // Count the areas other than the constant pool.
   ret->size += sizeof(GdbIndexHeader) + ret->computeSymtabSize() * 8;
@@ -3525,9 +3770,9 @@ void GdbIndexSection::writeTo(uint8_t *buf) {
 
   // Write the CU vectors.
   for (GdbSymbol &sym : symbols) {
-    write32le(buf, sym.cuVector.size());
+    write32le(buf, sym.cuCount);
     buf += 4;
-    for (uint32_t val : sym.cuVector) {
+    for (uint32_t val : ArrayRef(cuVectors).slice(sym.cuBegin, sym.cuCount)) {
       write32le(buf, val);
       buf += 4;
     }
@@ -3894,14 +4139,15 @@ template <class ELFT> void elf::splitSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Split sections");
   // splitIntoPieces needs to be called on each MergeInputSection
   // before calling finalizeContents().
-  parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
+  parallelForEachFineGrained(ctx.objectFiles, [&](ELFFileBase *file) {
+    Arena &arena = ctx.arena();
     for (InputSectionBase *sec : file->getSections()) {
       if (!sec)
         continue;
       if (auto *s = dyn_cast<MergeInputSection>(sec))
-        s->splitIntoPieces();
+        s->splitIntoPieces(arena);
       else if (auto *eh = dyn_cast<EhInputSection>(sec))
-        eh->split<ELFT>();
+        eh->split<ELFT>(arena);
     }
 
     // For non-section Defined symbols in merge sections, pre-resolve the piece

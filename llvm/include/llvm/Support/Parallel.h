@@ -33,8 +33,12 @@ LLVM_ABI extern ThreadPoolStrategy strategy;
 
 #if LLVM_ENABLE_THREADS
 LLVM_ABI size_t getThreadCount();
+// Return the index of the calling executor thread in [0, getThreadCount()), or
+// UINT_MAX if the calling thread is not an executor thread.
+LLVM_ABI unsigned getThreadIndex();
 #else
 inline size_t getThreadCount() { return 1; }
+inline unsigned getThreadIndex() { return UINT_MAX; }
 #endif
 
 namespace detail {

@@ -1638,7 +1638,14 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
     parallel::strategy = hardware_concurrency(16);
   }
   ctx.arg.threadCount = parallel::strategy.compute_thread_count();
-
+  // One arena per executor thread and one for the main thread. With
+  // --threads=1, everything runs on the main thread, so do not start the
+  // executor.
+  ctx.numArenas = 1;
+  if (parallel::strategy.ThreadsRequested != 1)
+    ctx.numArenas += parallel::getThreadCount();
+  ctx.arenas = std::make_unique<Arena[]>(ctx.numArenas);
+  ctx.tempArenas = std::make_unique<Arena[]>(ctx.numArenas);
 
   if (ctx.arg.splitStackAdjustSize < 0)
     ErrAlways(ctx) << "--split-stack-adjust-size: size must be >= 0";

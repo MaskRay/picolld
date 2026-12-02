@@ -1139,7 +1139,7 @@ void TargetInfo::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                                  unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
-  sec.relocations.reserve(rels.size());
+  sec.relocations.reserve(ctx.arena(), rels.size());
 
   for (const RelTy &rel : rels) {
     RelType type = rel.getType(false);
@@ -1164,7 +1164,7 @@ void TargetInfo::scanSection(InputSectionBase &sec, unsigned shard) {
 void RelocScan::scanEhSection(EhInputSection &s) {
   sec = &s;
   OffsetGetter getter(s);
-  s.relocations.reserve(s.rels.size());
+  s.relocations.reserve(ctx.arena(), s.rels.size());
   for (const Relocation &r : s.rels) {
     // Ignore R_*_NONE and other marker relocations.
     if (r.expr == R_NONE)
@@ -1179,6 +1179,7 @@ void RelocScan::scanEhSection(EhInputSection &s) {
       continue;
     process(r.expr, r.type, offset, *sym, r.addend);
   }
+  s.relocations.shrinkToFit(ctx.arena());
 }
 
 void elf::scanRelocations(Ctx &ctx) {
@@ -1198,8 +1199,10 @@ void elf::scanRelocations(Ctx &ctx) {
           for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
             if (s && s->kind() == SectionBase::Regular && s->isLive() &&
                 (s->flags & SHF_ALLOC) &&
-                !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
+                !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM)) {
               ctx.target->scanSection(*s, shard);
+              s->relocations.shrinkToFit(ctx.arena());
+            }
           return;
         }
         RelocScan scanner(ctx, nullptr, shard);
@@ -1208,8 +1211,10 @@ void elf::scanRelocations(Ctx &ctx) {
         ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
         if (armExidx && armExidx->isLive())
           for (InputSection *sec : armExidx->exidxSections)
-            if (sec->isLive())
+            if (sec->isLive()) {
               ctx.target->scanSection(*sec, shard);
+              sec->relocations.shrinkToFit(ctx.arena());
+            }
       });
 }
 
@@ -1940,7 +1945,10 @@ bool ThunkCreator::createThunks(uint32_t pass,
   // InputSectionDescription as the caller.
   forEachInputSectionDescription(
       outputSections, [&](OutputSection *os, InputSectionDescription *isd) {
-        for (InputSection *isec : isd->sections)
+        for (InputSection *isec : isd->sections) {
+          // Thunk creation must not add relocations to isec while rel refers
+          // to one of them.
+          isec->relocations.freeze();
           for (Relocation &rel : isec->relocs()) {
             uint64_t src = isec->getVA(rel.offset);
 
@@ -1980,6 +1988,8 @@ bool ThunkCreator::createThunks(uint32_t pass,
             if (ctx.arg.emachine != EM_MIPS)
               rel.addend = -getPCBias(ctx, *isec, rel);
           }
+          isec->relocations.unfreeze();
+        }
 
         for (auto &p : isd->thunkSections) {
           // Sort in pass 0, which creates most thunks.

@@ -455,9 +455,12 @@ bool elf::includeInSymtab(Ctx &ctx, const Symbol &b) {
 // - copy eligible symbols to .symTab
 static void demoteAndCopyLocalSymbols(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Add local symbols");
+  // The per-file lists live in temporary storage until the end of the pass.
+  TempScope tempScope(ctx);
   auto symsVec =
-      std::make_unique<SmallVector<Symbol *, 0>[]>(ctx.objectFiles.size());
+      std::make_unique<ArenaVector<Symbol *>[]>(ctx.objectFiles.size());
   parallelForFineGrained(ctx.objectFiles.size(), [&](size_t i) {
+    Arena &temp = ctx.temp();
     DenseMap<SectionBase *, size_t> sectionIndexMap;
     for (Symbol *b : ctx.objectFiles[i]->getLocalSymbols()) {
       assert(b->isLocal() && "should have been caught in initializeSymbols()");
@@ -469,7 +472,7 @@ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
         demoteDefined(*dr, sectionIndexMap);
       else if (ctx.in.symTab && includeInSymtab(ctx, *b) &&
                shouldKeepInSymtab(ctx, *dr))
-        symsVec[i].push_back(b);
+        symsVec[i].push_back(temp, b);
     }
   });
   for (size_t i = 0, e = ctx.objectFiles.size(); i != e; ++i) {

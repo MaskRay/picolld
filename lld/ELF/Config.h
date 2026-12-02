@@ -12,6 +12,7 @@
 #include "lld/Common/BPSectionOrdererBase.h"
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/ErrorHandler.h"
+#include "lld/Common/Memory.h"
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
@@ -29,6 +30,7 @@
 #include "llvm/Support/GlobPattern.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBufferRef.h"
+#include "llvm/Support/Parallel.h"
 #include "llvm/Support/TarWriter.h"
 #include <atomic>
 #include <memory>
@@ -598,6 +600,20 @@ struct InStruct {
 
 struct Ctx : CommonLinkerContext {
   Config arg;
+
+  // Per-thread arenas, indexed by parallel::getThreadIndex(), with the last
+  // slot for the main thread. arena() returns the calling thread's arena for
+  // data that lives until the end of the link. temp() returns its temporary
+  // storage, which an ArenaScope rolls back.
+  std::unique_ptr<Arena[]> arenas, tempArenas;
+  size_t numArenas = 0;
+  size_t arenaIndex() const {
+    unsigned i = llvm::parallel::getThreadIndex();
+    assert(i == UINT_MAX || i < numArenas - 1);
+    return std::min<size_t>(i, numArenas - 1);
+  }
+  Arena &arena() { return arenas[arenaIndex()]; }
+  Arena &temp() { return tempArenas[arenaIndex()]; }
   LinkerDriver driver;
   LinkerScript *script;
   std::unique_ptr<TargetInfo> target;
@@ -739,6 +755,28 @@ struct Ctx : CommonLinkerContext {
   // Pointer to the output of the embedded unoptimized dynamic debugging
   // relocatable link.
   std::unique_ptr<llvm::FileOutputBuffer> dynDbgOutput;
+};
+
+// Rolls back every thread's temporary storage when it goes out of scope. Use
+// it around a pass whose temporaries are created on worker threads and read
+// after the parallel loop. A link does not repeat the pass, so the freed slabs
+// are returned to the heap for later passes.
+class TempScope {
+  Ctx &ctx;
+  std::unique_ptr<Arena::Mark[]> marks;
+
+public:
+  explicit TempScope(Ctx &ctx)
+      : ctx(ctx), marks(new Arena::Mark[ctx.numArenas]) {
+    for (size_t i = 0; i != ctx.numArenas; ++i)
+      marks[i] = ctx.tempArenas[i].mark();
+  }
+  ~TempScope() {
+    for (size_t i = 0; i != ctx.numArenas; ++i) {
+      ctx.tempArenas[i].release(marks[i]);
+      ctx.tempArenas[i].trim();
+    }
+  }
 };
 
 // The first two elements of versionDefinitions represent VER_NDX_LOCAL and

@@ -219,6 +219,8 @@ static ThreadPoolExecutor *getDefaultExecutor() {
 size_t parallel::getThreadCount() {
   return getDefaultExecutor()->getThreadCount();
 }
+
+unsigned parallel::getThreadIndex() { return threadIndex; }
 #endif
 
 TaskGroup::TaskGroup()

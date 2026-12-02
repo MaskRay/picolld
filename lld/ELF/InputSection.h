@@ -262,9 +262,18 @@ public:
   // The native ELF reloc data type is not very convenient to handle.
   // So we convert ELF reloc records to our own records in Relocations.cpp.
   // This vector contains such "cooked" relocations.
-  SmallVector<Relocation, 0> relocations;
+  ArenaVector<Relocation> relocations;
 
-  void addReloc(const Relocation &r) { relocations.push_back(r); }
+  // Scanning reserves the raw relocation count, so only later appends (thunks,
+  // erratum patches, relaxation) grow the vector. The capacity check is
+  // separate from the append so that `r` never escapes to the slow path and
+  // is stored field by field.
+  void addReloc(const Relocation &r) {
+    if (LLVM_UNLIKELY(relocations.full()))
+      growRelocs();
+    relocations.pushBackAssumeCapacity(r);
+  }
+  void growRelocs();
   MutableArrayRef<Relocation> relocs() { return relocations; }
   ArrayRef<Relocation> relocs() const { return relocations; }
 
@@ -335,7 +344,7 @@ public:
                     uint64_t entsize, ArrayRef<uint8_t> data);
 
   static bool classof(const SectionBase *s) { return s->kind() == Merge; }
-  void splitIntoPieces();
+  void splitIntoPieces(Arena &arena);
 
   // Translate an offset in the input section to an offset in the parent
   // MergeSyntheticSection. If the offset was pre-resolved by
@@ -344,7 +353,7 @@ public:
 
   // Splittable sections are handled as a sequence of data
   // rather than a single large blob of data.
-  SmallVector<SectionPiece, 0> pieces;
+  ArenaVector<SectionPiece> pieces;
 
   // Returns I'th piece's data. This function is very hot when
   // string merging is enabled, so we want to inline.
@@ -367,8 +376,8 @@ public:
   }
 
 private:
-  void splitStrings(StringRef s, size_t size);
-  void splitNonStrings(ArrayRef<uint8_t> a, size_t size);
+  void splitStrings(Arena &arena, StringRef s, size_t size);
+  void splitNonStrings(Arena &arena, ArrayRef<uint8_t> a, size_t size);
 };
 
 struct EhSectionPiece {
@@ -395,22 +404,23 @@ public:
   EhInputSection(ObjFile<ELFT> &f, const typename ELFT::Shdr &header,
                  StringRef name);
   static bool classof(const SectionBase *s) { return s->kind() == EHFrame; }
-  template <class ELFT> void split();
-  template <class ELFT, class RelTy> void preprocessRelocs(Relocs<RelTy> rels);
+  template <class ELFT> void split(Arena &arena);
+  template <class ELFT, class RelTy>
+  void preprocessRelocs(Arena &arena, Relocs<RelTy> rels);
 
   // Splittable sections are handled as a sequence of data
   // rather than a single large blob of data.
-  SmallVector<EhSectionPiece, 0> cies, fdes;
+  ArenaVector<EhSectionPiece> cies, fdes;
 
   SyntheticSection *getParent() const;
   uint64_t getParentOffset(uint64_t offset) const;
 
   // Preprocessed relocations in uniform format to avoid REL/RELA/CREL
   // relocation format handling throughout the codebase.
-  SmallVector<Relocation, 0> rels;
+  ArenaVector<Relocation> rels;
 
   // For each CIE, the output offset of the identical CIE that is emitted.
-  SmallVector<uint32_t, 0> cieOutputOffs;
+  ArenaVector<uint32_t> cieOutputOffs;
 };
 
 // This is a section that is added directly to an output section

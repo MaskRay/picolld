@@ -627,7 +627,7 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
   ArrayRef<Elf_Shdr> objSections = getELFShdrs<ELFT>();
   StringRef shstrtab = CHECK2(obj.getSectionStringTable(objSections), this);
   uint64_t size = objSections.size();
-  sections.resize(size);
+  sections.resize(ctx.arena(), size);
   for (size_t i = 0; i != size; ++i) {
     const Elf_Shdr &sec = objSections[i];
 
@@ -649,7 +649,7 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
                            .try_emplace(CachedHashStringRef(signature), this)
                            .second;
       if (keepGroup) {
-        keptGroups.push_back(i);
+        keptGroups.push_back(ctx.arena(), i);
         if (!ctx.arg.resolveGroups)
           sections[i] = makeThreadLocal<InputSection>(
               *this, sec, check(obj.getSectionName(sec, shstrtab)));
@@ -805,7 +805,7 @@ bool ObjFile<ELFT>::shouldMerge(const Elf_Shdr &sec, StringRef name) {
 // When the option is given, we link "just symbols". The section table is
 // initialized with null pointers.
 template <class ELFT> void ObjFile<ELFT>::initializeJustSymbols() {
-  sections.resize(numELFShdrs);
+  sections.resize(ctx.arena(), numELFShdrs);
 }
 
 static bool isKnownSpecificSectionType(uint32_t t, uint32_t flags) {
@@ -1256,13 +1256,17 @@ void ObjFile<ELFT>::initializeSymbols(const object::ELFFile<ELFT> &obj) {
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i)
     symbols[i] = insertGlobal(i);
 
-  // Perform symbol resolution on non-local symbols.
-  SmallVector<unsigned, 32> undefineds;
+  // Perform symbol resolution on non-local symbols. The undefined symbols are
+  // collected in temporary storage, reserved for the worst case.
+  Arena &temp = ctx.temp();
+  ArenaScope tempScope(temp);
+  ArenaVector<unsigned> undefineds;
+  undefineds.reserve(temp, eSyms.size() - firstGlobal);
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
     const Elf_Sym &eSym = eSyms[i];
     uint32_t secIdx = eSym.st_shndx;
     if (secIdx == SHN_UNDEF) {
-      undefineds.push_back(i);
+      undefineds.pushBackAssumeCapacity(i);
       continue;
     }
 
@@ -1794,7 +1798,7 @@ void BinaryFile::parse() {
   auto *section =
       make<InputSection>(this, ".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE,
                          /*addralign=*/8, /*entsize=*/0, data);
-  sections.push_back(section);
+  sections.push_back(ctx.arena(), section);
 
   // For each input file foo that is embedded to a result as a binary
   // blob, we define _binary_foo_{start,end,size} symbols, so that
