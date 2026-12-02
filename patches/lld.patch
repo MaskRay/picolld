@@ -153,7 +153,7 @@
    llvm::StringRef whyExtract;
    llvm::SmallVector<llvm::GlobPattern, 0> whyLive;
    llvm::StringRef cmseInputLib;
-@@ -294,30 +272,16 @@
+@@ -294,31 +272,16 @@
    ReportPolicy zZicfilpUnlabeledReport = ReportPolicy::None;
    ReportPolicy zZicfilpFuncSigReport = ReportPolicy::None;
    ReportPolicy zZicfissReport = ReportPolicy::None;
@@ -169,6 +169,7 @@
    llvm::SmallVector<llvm::StringRef, 0> auxiliaryList;
    llvm::SmallVector<llvm::StringRef, 0> filterList;
 -  llvm::SmallVector<llvm::StringRef, 0> passPlugins;
+-  llvm::SmallVector<llvm::StringRef, 0> passPluginArgs;
    llvm::SmallVector<llvm::StringRef, 0> searchPaths;
    llvm::SmallVector<llvm::StringRef, 0> symbolOrderingFile;
 -  llvm::SmallVector<llvm::StringRef, 0> thinLTOModulesToCompile;
@@ -184,7 +185,7 @@
    llvm::cl::LibraryOptionsContext libraryOptions;
    llvm::MapVector<std::pair<const InputSectionBase *, const InputSectionBase *>,
                    uint64_t>
-@@ -356,9 +320,7 @@
+@@ -357,9 +320,7 @@
    bool debugNames;
    bool demangle = true;
    bool dependentLibraries;
@@ -194,7 +195,7 @@
    bool emitRelocs;
    bool enableNewDtags;
    bool enableNonContiguousRegions;
-@@ -373,13 +335,6 @@
+@@ -374,13 +335,6 @@
    bool gnuUnique;
    bool ignoreDataAddressEquality;
    bool ignoreFunctionAddressEquality;
@@ -208,7 +209,7 @@
    bool mergeArmExidx;
    bool mipsN32Abi = false;
    bool mmapOutputFile;
-@@ -391,7 +346,6 @@
+@@ -392,7 +346,6 @@
    bool optEB = false;
    bool optEL = false;
    bool optimizeBBJumps;
@@ -216,7 +217,7 @@
    bool picThunk;
    bool pie;
    llvm::StringRef printGcSections;
-@@ -405,7 +359,6 @@
+@@ -406,7 +359,6 @@
    bool resolveGroups;
    bool relrGlibc = false;
    bool relrPackDynRelocs = false;
@@ -224,7 +225,7 @@
    llvm::SmallVector<std::pair<llvm::GlobPattern, uint32_t>, 0> shuffleSections;
    bool singleRoRx;
    bool singleXoRx;
-@@ -415,9 +368,6 @@
+@@ -416,9 +368,6 @@
    bool sysvHash = false;
    bool target1Rel;
    bool trace;
@@ -234,7 +235,7 @@
    bool timeTraceEnabled;
    bool tocOptimize;
    bool pcRelOptimize;
-@@ -483,11 +433,7 @@
+@@ -484,11 +433,7 @@
    uint64_t maxPageSize;
    uint64_t mipsGotSize;
    uint64_t zStackSize;
@@ -246,7 +247,7 @@
    unsigned timeTraceGranularity;
    int32_t splitStackAdjustSize;
    SmallVector<uint8_t, 0> packageMetadata;
-@@ -560,9 +506,6 @@
+@@ -561,9 +506,6 @@
    // Whether to emit the Android-specific legacy memtag note.
    bool memtagAndroidNote;
  
@@ -256,7 +257,7 @@
    unsigned threadCount;
  
    // If an input file equals a key, remap it to the value.
-@@ -725,8 +668,6 @@
+@@ -726,8 +668,6 @@
    SmallVector<ELFFileBase *, 0> objectFiles;
    SmallVector<SharedFile *, 0> sharedFiles;
    SmallVector<BinaryFile *, 0> binaryFiles;
@@ -265,7 +266,7 @@
    SmallVector<InputSectionBase *, 0> inputSections;
    SmallVector<EhInputSection *, 0> ehInputSections;
  
-@@ -763,9 +704,6 @@
+@@ -764,9 +704,6 @@
    std::atomic<bool> hasTlsIe{false};
    // True if we need to reserve two .got entries for local-dynamic TLS model.
    std::atomic<bool> needsTlsLd{false};
@@ -285,13 +286,14 @@
  #include "LinkerScript.h"
  #include "MarkLive.h"
  #include "OutputSections.h"
-@@ -43,17 +42,13 @@
+@@ -43,17 +42,14 @@
  #include "lld/Common/Memory.h"
  #include "lld/Common/Parallel.h"
  #include "lld/Common/Strings.h"
 -#include "lld/Common/TargetOptionsCommandFlags.h"
  #include "lld/Common/Version.h"
  #include "llvm/ADT/STLExtras.h"
++#include "llvm/ADT/Sequence.h"
  #include "llvm/ADT/SetVector.h"
  #include "llvm/ADT/StringExtras.h"
  #include "llvm/ADT/StringSwitch.h"
@@ -303,7 +305,7 @@
  #include "llvm/Support/CommandLine.h"
  #include "llvm/Support/Compression.h"
  #include "llvm/Support/FileSystem.h"
-@@ -63,7 +58,6 @@
+@@ -63,7 +59,6 @@
  #include "llvm/Support/Path.h"
  #include "llvm/Support/SaveAndRestore.h"
  #include "llvm/Support/TarWriter.h"
@@ -311,7 +313,7 @@
  #include "llvm/Support/TimeProfiler.h"
  #include "llvm/Support/raw_ostream.h"
  #include <cstdlib>
-@@ -250,8 +244,8 @@
+@@ -250,8 +245,8 @@
        kind = LoadJob::Obj;
        break;
      case file_magic::bitcode:
@@ -322,7 +324,7 @@
      case file_magic::elf_shared_object:
        if (ctx.arg.isStatic) {
          Err(ctx) << "attempted static link of dynamic object " << path;
-@@ -295,17 +289,6 @@
+@@ -295,17 +290,6 @@
                  {name});
  }
  
@@ -340,7 +342,7 @@
  // Some command line options or some combinations of them are not allowed.
  // This function checks for such errors.
  static void checkOptions(Ctx &ctx) {
-@@ -404,10 +387,6 @@
+@@ -404,10 +388,6 @@
        ErrAlways(ctx) << "-z mark-plt requires -z rela";
    }
  
@@ -351,7 +353,7 @@
    if (ctx.arg.pie && ctx.arg.shared)
      ErrAlways(ctx) << "-shared and -pie may not be used together";
  
-@@ -628,17 +607,8 @@
+@@ -628,17 +608,8 @@
        Warn(ctx) << "unknown -z value '" << StringRef(arg->getValue()) << "'";
  }
  
@@ -369,7 +371,7 @@
  void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
    ELFOptTable parser;
    opt::InputArgList args = parser.parse(ctx, argsArr.slice(1));
-@@ -683,15 +653,11 @@
+@@ -683,15 +654,11 @@
        ctx.tar = std::move(*errOrWriter);
        ctx.tar->append("response.txt", createResponseFile(args));
        ctx.tar->append("version.txt", getLLDVersion() + "\n");
@@ -385,7 +387,7 @@
    readConfigs(ctx, args);
    checkZOptions(ctx, args);
  
-@@ -722,10 +688,6 @@
+@@ -722,10 +689,6 @@
      invokeELFT(link, args);
    }
  
@@ -396,7 +398,7 @@
    if (ctx.arg.timeTraceEnabled) {
      checkError(ctx.e, timeTraceProfilerWrite(
                            args.getLastArgValue(OPT_time_trace_eq).str(),
-@@ -1109,69 +1071,6 @@
+@@ -1109,69 +1072,6 @@
    }
  }
  
@@ -466,7 +468,7 @@
  static CGProfileSortKind getCGProfileSortKind(Ctx &ctx,
                                                opt::InputArgList &args) {
    StringRef s = args.getLastArgValue(OPT_call_graph_profile_sort, "cdsort");
-@@ -1295,34 +1194,6 @@
+@@ -1295,34 +1195,6 @@
    return type;
  }
  
@@ -501,7 +503,7 @@
  // Parse the symbol ordering file and warn for any duplicate entries.
  static SmallVector<StringRef, 0> getSymbolOrderingFile(Ctx &ctx,
                                                         MemoryBufferRef mb) {
-@@ -1360,10 +1231,7 @@
+@@ -1360,10 +1232,7 @@
    raw_string_ostream os(err);
  
    const char *argv[] = {ctx.arg.progName.data(), opt.data()};
@@ -513,7 +515,7 @@
      return;
    ErrAlways(ctx) << msg << ": " << StringRef(err).trim();
  }
-@@ -1434,25 +1302,10 @@
+@@ -1434,25 +1303,10 @@
    ctx.arg.dependencyFile = args.getLastArgValue(OPT_dependency_file);
    ctx.arg.dependentLibraries =
        args.hasFlag(OPT_dependent_libraries, OPT_no_dependent_libraries, true);
@@ -539,7 +541,7 @@
    ctx.arg.emitRelocs = args.hasArg(OPT_emit_relocs);
    ctx.arg.enableNewDtags =
        args.hasFlag(OPT_enable_new_dtags, OPT_disable_new_dtags, true);
-@@ -1485,40 +1338,6 @@
+@@ -1485,40 +1339,6 @@
    ctx.arg.ignoreFunctionAddressEquality =
        args.hasArg(OPT_ignore_function_address_equality);
    ctx.arg.init = args.getLastArgValue(OPT_init, "_init");
@@ -580,7 +582,7 @@
    ctx.arg.mapFile = args.getLastArgValue(OPT_Map);
    ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
    ctx.arg.mergeArmExidx =
-@@ -1529,23 +1348,6 @@
+@@ -1529,23 +1349,6 @@
    ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
    ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
    ctx.arg.omagic = args.hasFlag(OPT_omagic, OPT_no_omagic, false);
@@ -604,7 +606,7 @@
    ctx.arg.optimize = args::getInteger(args, OPT_O, 1);
    ctx.arg.orphanHandling = getOrphanHandling(ctx, args);
    ctx.arg.outputFile = args.getLastArgValue(OPT_o);
-@@ -1573,19 +1375,6 @@
+@@ -1573,19 +1376,6 @@
    ctx.arg.resolveGroups =
        !args.hasArg(OPT_relocatable) || args.hasArg(OPT_force_group_allocation);
  
@@ -624,7 +626,7 @@
    ctx.arg.searchPaths = args::getStrings(args, OPT_library_path);
    ctx.arg.sectionStartMap = getSectionStartMap(ctx, args);
    ctx.arg.shared = args.hasArg(OPT_shared);
-@@ -1604,38 +1393,6 @@
+@@ -1604,38 +1394,6 @@
    ctx.arg.sysroot = args.getLastArgValue(OPT_sysroot);
    ctx.arg.target1Rel = args.hasFlag(OPT_target1_rel, OPT_target1_abs, false);
    ctx.arg.target2 = getTarget2(ctx, args);
@@ -663,7 +665,7 @@
    ctx.arg.timeTraceEnabled =
        args.hasArg(OPT_time_trace_eq) && !ctx.e.disableOutput;
    ctx.arg.timeTraceGranularity =
-@@ -1848,15 +1605,6 @@
+@@ -1848,15 +1606,6 @@
        ErrAlways(ctx) << errPrefix << pat.takeError() << ": " << kv.first;
    }
  
@@ -679,11 +681,12 @@
    // GCC collect2 passes -plugin-opt=path/to/lto-wrapper with an absolute or
    // relative path. Just ignore. If not ended with "lto-wrapper" (or
    // "lto-wrapper.exe" for GCC cross-compiled for Windows), consider it an
-@@ -1868,31 +1616,14 @@
+@@ -1868,32 +1617,14 @@
                       << arg->getValue() << "'";
    }
  
 -  ctx.arg.passPlugins = args::getStrings(args, OPT_load_pass_plugins);
+-  ctx.arg.passPluginArgs = args::getStrings(args, OPT_pass_plugin_arg);
 -
    // Parse -mllvm options.
    for (const auto *arg : args.filtered(OPT_mllvm)) {
@@ -714,7 +717,7 @@
    if (auto *arg = args.getLastArg(OPT_threads)) {
      StringRef v(arg->getValue());
      unsigned threads = 0;
-@@ -1901,20 +1632,12 @@
+@@ -1902,20 +1633,12 @@
                       << ": expected a positive integer, but got '"
                       << arg->getValue() << "'";
      parallel::strategy = hardware_concurrency(threads);
@@ -735,7 +738,7 @@
  
    if (ctx.arg.splitStackAdjustSize < 0)
      ErrAlways(ctx) << "--split-stack-adjust-size: size must be >= 0";
-@@ -2119,42 +1842,13 @@
+@@ -2120,42 +1843,13 @@
  // createFiles() (parallel), or immediately from addFile() for late additions
  // like dependent libraries (single job, runs inline).
  void LinkerDriver::loadFiles() {
@@ -779,7 +782,7 @@
          break;
        case LoadJob::Archive: {
          // Scan all archive members rather than using the archive symbol
-@@ -2167,9 +1861,11 @@
+@@ -2168,9 +1862,11 @@
          bool lazy = !job.inWholeArchive;
          for (const auto &[mb, offset] : members) {
            auto mm = identify_magic(mb.getBuffer());
@@ -794,7 +797,7 @@
            else
              Warn(ctx) << job.path << ": archive member '"
                        << mb.getBufferIdentifier()
-@@ -2473,9 +2169,6 @@
+@@ -2474,9 +2170,6 @@
  
    for (ELFFileBase *file : ctx.objectFiles)
      visit(file);
@@ -804,8 +807,8 @@
  }
  
  // Force Sym to be entered in the output.
-@@ -2512,15 +2205,6 @@
-     handleUndefined(ctx, sym, "--undefined-glob");
+@@ -2513,15 +2206,6 @@
+       handleUndefined(ctx, ctx.symtab->getSymbols()[i], "--undefined-glob");
  }
  
 -static void handleLibcall(Ctx &ctx, StringRef name) {
@@ -820,7 +823,7 @@
  static void writeArchiveStats(Ctx &ctx) {
    if (ctx.arg.printArchiveStats.empty())
      return;
-@@ -2539,9 +2223,6 @@
+@@ -2540,9 +2224,6 @@
    for (ELFFileBase *file : ctx.objectFiles)
      if (file->archiveName.size())
        ++extracted[CachedHashStringRef(file->archiveName)];
@@ -830,7 +833,7 @@
    for (std::pair<StringRef, unsigned> f : ctx.driver.archiveFiles) {
      unsigned &v = extracted[CachedHashString(f.first)];
      os << f.second << '\t' << v << '\t' << f.first << '\n';
-@@ -2755,108 +2436,6 @@
+@@ -2756,108 +2437,6 @@
    }
  }
  
@@ -939,7 +942,7 @@
  // The --wrap option is a feature to rename symbols so that you can write
  // wrappers for existing functions. If you pass `--wrap=foo`, all
  // occurrences of symbol `foo` are resolved to `__wrap_foo` (so, you are
-@@ -3328,29 +2907,6 @@
+@@ -3332,29 +2911,6 @@
    if (Symbol *sym = dyn_cast_or_null<Defined>(ctx.symtab->find(ctx.arg.fini)))
      sym->isUsedInRegularObj = true;
  
@@ -969,7 +972,7 @@
    // Archive members defining __wrap symbols may be extracted.
    std::vector<WrappedSymbol> wrapped = addWrappedSymbols(ctx, args);
  
-@@ -3365,8 +2921,6 @@
+@@ -3369,8 +2925,6 @@
        cast<ObjFile<ELFT>>(file)->postParse();
      });
    }
@@ -978,7 +981,7 @@
    for (auto &it : ctx.nonPrevailingSyms) {
      Symbol &sym = *it.first;
      Undefined(sym.file, sym.getName(), sym.binding, sym.stOther, sym.type,
-@@ -3416,30 +2970,6 @@
+@@ -3420,30 +2974,6 @@
      parseVersionAndComputeIsPreemptible(ctx);
    }
  
@@ -1009,7 +1012,7 @@
    // Symbol resolution finished. Report backward reference problems,
    // --print-archive-stats=, and --why-extract=.
    reportBackrefs(ctx);
-@@ -3448,35 +2978,9 @@
+@@ -3452,35 +2982,9 @@
    if (errCount(ctx))
      return;
  
@@ -1118,7 +1121,7 @@
        Err(ctx) << "TLS attribute mismatch: " << &sym << "\n>>> in " << sym.file
                 << "\n>>> in " << this;
  
-@@ -1802,221 +1789,6 @@
+@@ -1802,220 +1789,6 @@
    }
  }
  
@@ -1135,7 +1138,6 @@
 -  case Triple::aarch64_be:
 -    return EM_AARCH64;
 -  case Triple::amdgpu:
--  case Triple::r600:
 -    return EM_AMDGPU;
 -  case Triple::arm:
 -  case Triple::armeb:
@@ -1340,7 +1342,7 @@
  void BinaryFile::parse() {
    ArrayRef<uint8_t> data = arrayRefFromStringRef(mb.getBuffer());
    auto *section =
-@@ -2097,13 +1869,6 @@
+@@ -2096,13 +1869,6 @@
    }
  }
  

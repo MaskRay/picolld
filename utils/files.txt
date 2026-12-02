@@ -176,6 +176,7 @@ llvm/include/llvm/BinaryFormat/ELFRelocs/LoongArch.def
 llvm/include/llvm/BinaryFormat/ELFRelocs/M68k.def
 llvm/include/llvm/BinaryFormat/ELFRelocs/Mips.def
 llvm/include/llvm/BinaryFormat/ELFRelocs/MSP430.def
+llvm/include/llvm/BinaryFormat/ELFRelocs/NanoMips.def
 llvm/include/llvm/BinaryFormat/ELFRelocs/PowerPC64.def
 llvm/include/llvm/BinaryFormat/ELFRelocs/PowerPC.def
 llvm/include/llvm/BinaryFormat/ELFRelocs/RISCV.def

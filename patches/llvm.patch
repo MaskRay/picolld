@@ -1565,7 +1565,7 @@
  #include "llvm/ADT/APInt.h"
  #include "llvm/ADT/Hashing.h"
  #include "llvm/ADT/StringExtras.h"
-@@ -606,22 +605,6 @@
+@@ -640,22 +639,6 @@
    return !Str.empty();
  }
  

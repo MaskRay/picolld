@@ -70,5 +70,5 @@ lld's lit tests live in llvm-project.
 utils/check-lld-elf.py --llvm-project ~/llvm-project --llvm-bin ~/llvm-project/build/bin --timeout 30 -q
 ```
 
-At the upstream commit in `utils/UPSTREAM`, 1848 tests pass and 194 fail; upstream `ld.lld` passes all of them in the same harness.
+At the upstream commit in `utils/UPSTREAM`, 1852 tests pass and 194 fail; upstream `ld.lld` passes all of them in the same harness.
 The failures are the tests that use bitcode, DTLTO, fat LTO objects, `--irpgo-profile`, `--plugin-opt=-<llvm-option>` (`lto-plugin-ignore.s`), or `--lto-sample-profile` with `--reproduce` (`reproduce-lto.s`).

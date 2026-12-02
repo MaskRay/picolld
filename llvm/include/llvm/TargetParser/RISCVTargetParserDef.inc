@@ -2,293 +2,294 @@
 #undef GET_SUPPORTED_EXTENSIONS
 
 static const RISCVSupportedExtension SupportedExtensions[] = {
-    {"a", {2, 1}},
-    {"b", {1, 0}},
-    {"c", {2, 0}},
-    {"d", {2, 2}},
-    {"e", {2, 0}},
-    {"f", {2, 2}},
-    {"h", {1, 0}},
-    {"i", {2, 1}},
-    {"m", {2, 0}},
-    {"q", {2, 2}},
-    {"sdext", {1, 0}},
-    {"sdtrig", {1, 0}},
-    {"sha", {1, 0}},
-    {"shcounterenw", {1, 0}},
-    {"shgatpa", {1, 0}},
-    {"shlcofideleg", {1, 0}},
-    {"shtvala", {1, 0}},
-    {"shvsatpa", {1, 0}},
-    {"shvstvala", {1, 0}},
-    {"shvstvecd", {1, 0}},
-    {"smaia", {1, 0}},
-    {"smcdeleg", {1, 0}},
-    {"smcntrpmf", {1, 0}},
-    {"smcsrind", {1, 0}},
-    {"smctr", {1, 0}},
-    {"smdbltrp", {1, 0}},
-    {"smepmp", {1, 0}},
-    {"smmpm", {1, 0}},
-    {"smnpm", {1, 0}},
-    {"smpmpdeleg", {1, 0}},
-    {"smrnmi", {1, 0}},
-    {"smstateen", {1, 0}},
-    {"ssaia", {1, 0}},
-    {"ssccfg", {1, 0}},
-    {"ssccptr", {1, 0}},
-    {"sscofpmf", {1, 0}},
-    {"sscounterenw", {1, 0}},
-    {"sscsrind", {1, 0}},
-    {"ssctr", {1, 0}},
-    {"ssdbltrp", {1, 0}},
-    {"ssnpm", {1, 0}},
-    {"sspm", {1, 0}},
-    {"sspmp", {1, 0}},
-    {"sspmpen", {1, 0}},
-    {"ssqosid", {1, 0}},
-    {"ssstateen", {1, 0}},
-    {"ssstrict", {1, 0}},
-    {"sstc", {1, 0}},
-    {"sstvala", {1, 0}},
-    {"sstvecd", {1, 0}},
-    {"ssu64xl", {1, 0}},
-    {"supm", {1, 0}},
-    {"svade", {1, 0}},
-    {"svadu", {1, 0}},
-    {"svbare", {1, 0}},
-    {"svinval", {1, 0}},
-    {"svnapot", {1, 0}},
-    {"svpbmt", {1, 0}},
-    {"svrsw60t59b", {1, 0}},
-    {"svvptc", {1, 0}},
-    {"v", {1, 0}},
-    {"xaifet", {1, 0}},
-    {"xandesbfhcvt", {5, 0}},
-    {"xandesperf", {5, 0}},
-    {"xandesvbfhcvt", {5, 0}},
-    {"xandesvdot", {5, 0}},
-    {"xandesvpackfph", {5, 0}},
-    {"xandesvsinth", {5, 0}},
-    {"xandesvsintload", {5, 0}},
-    {"xcheriot", {1, 0}},
-    {"xcvalu", {1, 0}},
-    {"xcvbi", {1, 0}},
-    {"xcvbitmanip", {1, 0}},
-    {"xcvelw", {1, 0}},
-    {"xcvmac", {1, 0}},
-    {"xcvmem", {1, 0}},
-    {"xcvsimd", {1, 0}},
-    {"xmipscbop", {1, 0}},
-    {"xmipscmov", {1, 0}},
-    {"xmipsexectl", {1, 0}},
-    {"xmipslsp", {1, 0}},
-    {"xqccmp", {0, 3}},
-    {"xqci", {0, 13}},
-    {"xqcia", {0, 7}},
-    {"xqciac", {0, 3}},
-    {"xqcibi", {0, 2}},
-    {"xqcibm", {0, 8}},
-    {"xqcicli", {0, 3}},
-    {"xqcicm", {0, 2}},
-    {"xqcics", {0, 2}},
-    {"xqcicsr", {0, 4}},
-    {"xqciint", {0, 10}},
-    {"xqciio", {0, 1}},
-    {"xqcilb", {0, 2}},
-    {"xqcili", {0, 2}},
-    {"xqcilia", {0, 2}},
-    {"xqcilo", {0, 3}},
-    {"xqcilsm", {0, 6}},
-    {"xqcisim", {0, 2}},
-    {"xqcisls", {0, 2}},
-    {"xqcisync", {0, 3}},
-    {"xsfcease", {1, 0}},
-    {"xsfmm128t", {0, 6}},
-    {"xsfmm16t", {0, 6}},
-    {"xsfmm32a", {0, 6}},
-    {"xsfmm32a16f", {0, 6}},
-    {"xsfmm32a32f", {0, 6}},
-    {"xsfmm32a8f", {0, 6}},
-    {"xsfmm32a8i", {0, 6}},
-    {"xsfmm32t", {0, 6}},
-    {"xsfmm64a64f", {0, 6}},
-    {"xsfmm64t", {0, 6}},
-    {"xsfmmbase", {0, 6}},
-    {"xsfvcp", {1, 0}},
-    {"xsfvfbfexp16e", {0, 5}},
-    {"xsfvfexp16e", {0, 5}},
-    {"xsfvfexp32e", {0, 5}},
-    {"xsfvfexpa", {0, 2}},
-    {"xsfvfexpa64e", {0, 2}},
-    {"xsfvfnrclipxfqf", {1, 0}},
-    {"xsfvfwmaccqqq", {1, 0}},
-    {"xsfvqmaccdod", {1, 0}},
-    {"xsfvqmaccqoq", {1, 0}},
-    {"xsifivecdiscarddlone", {1, 0}},
-    {"xsifivecflushdlone", {1, 0}},
-    {"xsmtvdot", {1, 0}},
-    {"xsmtvdotii", {1, 0}},
-    {"xtheadba", {1, 0}},
-    {"xtheadbb", {1, 0}},
-    {"xtheadbs", {1, 0}},
-    {"xtheadcmo", {1, 0}},
-    {"xtheadcondmov", {1, 0}},
-    {"xtheadfmemidx", {1, 0}},
-    {"xtheadmac", {1, 0}},
-    {"xtheadmemidx", {1, 0}},
-    {"xtheadmempair", {1, 0}},
-    {"xtheadsync", {1, 0}},
-    {"xtheadvdot", {1, 0}},
-    {"xwchc", {2, 2}},
-    {"za128rs", {1, 0}},
-    {"za64rs", {1, 0}},
-    {"zaamo", {1, 0}},
-    {"zabha", {1, 0}},
-    {"zacas", {1, 0}},
-    {"zalasr", {1, 0}},
-    {"zalrsc", {1, 0}},
-    {"zama16b", {1, 0}},
-    {"zawrs", {1, 0}},
-    {"zba", {1, 0}},
-    {"zbb", {1, 0}},
-    {"zbc", {1, 0}},
-    {"zbkb", {1, 0}},
-    {"zbkc", {1, 0}},
-    {"zbkx", {1, 0}},
-    {"zbs", {1, 0}},
-    {"zca", {1, 0}},
-    {"zcb", {1, 0}},
-    {"zcd", {1, 0}},
-    {"zce", {1, 0}},
-    {"zcf", {1, 0}},
-    {"zclsd", {1, 0}},
-    {"zcmop", {1, 0}},
-    {"zcmp", {1, 0}},
-    {"zcmt", {1, 0}},
-    {"zdinx", {1, 0}},
-    {"zfa", {1, 0}},
-    {"zfbfmin", {1, 0}},
-    {"zfh", {1, 0}},
-    {"zfhmin", {1, 0}},
-    {"zfinx", {1, 0}},
-    {"zhinx", {1, 0}},
-    {"zhinxmin", {1, 0}},
-    {"zic64b", {1, 0}},
-    {"zicbom", {1, 0}},
-    {"zicbop", {1, 0}},
-    {"zicboz", {1, 0}},
-    {"ziccamoa", {1, 0}},
-    {"ziccamoc", {1, 0}},
-    {"ziccid", {1, 0}},
-    {"ziccif", {1, 0}},
-    {"zicclsm", {1, 0}},
-    {"ziccrse", {1, 0}},
-    {"zicfiss", {1, 0}},
-    {"zicntr", {2, 0}},
-    {"zicond", {1, 0}},
-    {"zicsr", {2, 0}},
-    {"zifencei", {2, 0}},
-    {"zihintntl", {1, 0}},
-    {"zihintpause", {2, 0}},
-    {"zihpm", {2, 0}},
-    {"zilsd", {1, 0}},
-    {"zimop", {1, 0}},
-    {"zk", {1, 0}},
-    {"zkn", {1, 0}},
-    {"zknd", {1, 0}},
-    {"zkne", {1, 0}},
-    {"zknh", {1, 0}},
-    {"zkr", {1, 0}},
-    {"zks", {1, 0}},
-    {"zksed", {1, 0}},
-    {"zksh", {1, 0}},
-    {"zkt", {1, 0}},
-    {"zmmul", {1, 0}},
-    {"ztso", {1, 0}},
-    {"zvbb", {1, 0}},
-    {"zvbc", {1, 0}},
-    {"zve32f", {1, 0}},
-    {"zve32x", {1, 0}},
-    {"zve64d", {1, 0}},
-    {"zve64f", {1, 0}},
-    {"zve64x", {1, 0}},
-    {"zvfbfmin", {1, 0}},
-    {"zvfbfwma", {1, 0}},
-    {"zvfh", {1, 0}},
-    {"zvfhmin", {1, 0}},
-    {"zvkb", {1, 0}},
-    {"zvkg", {1, 0}},
-    {"zvkn", {1, 0}},
-    {"zvknc", {1, 0}},
-    {"zvkned", {1, 0}},
-    {"zvkng", {1, 0}},
-    {"zvknha", {1, 0}},
-    {"zvknhb", {1, 0}},
-    {"zvks", {1, 0}},
-    {"zvksc", {1, 0}},
-    {"zvksed", {1, 0}},
-    {"zvksg", {1, 0}},
-    {"zvksh", {1, 0}},
-    {"zvkt", {1, 0}},
-    {"zvl1024b", {1, 0}},
-    {"zvl128b", {1, 0}},
-    {"zvl16384b", {1, 0}},
-    {"zvl2048b", {1, 0}},
-    {"zvl256b", {1, 0}},
-    {"zvl32768b", {1, 0}},
-    {"zvl32b", {1, 0}},
-    {"zvl4096b", {1, 0}},
-    {"zvl512b", {1, 0}},
-    {"zvl64b", {1, 0}},
-    {"zvl65536b", {1, 0}},
-    {"zvl8192b", {1, 0}},
+    {1 /*a*/, {2, 1}},
+    {3 /*b*/, {1, 0}},
+    {5 /*c*/, {2, 0}},
+    {7 /*d*/, {2, 2}},
+    {9 /*e*/, {2, 0}},
+    {11 /*f*/, {2, 2}},
+    {13 /*h*/, {1, 0}},
+    {15 /*i*/, {2, 1}},
+    {17 /*m*/, {2, 0}},
+    {19 /*q*/, {2, 2}},
+    {21 /*sdext*/, {1, 0}},
+    {27 /*sdtrig*/, {1, 0}},
+    {34 /*sha*/, {1, 0}},
+    {38 /*shcounterenw*/, {1, 0}},
+    {51 /*shgatpa*/, {1, 0}},
+    {59 /*shlcofideleg*/, {1, 0}},
+    {72 /*shtvala*/, {1, 0}},
+    {80 /*shvsatpa*/, {1, 0}},
+    {89 /*shvstvala*/, {1, 0}},
+    {99 /*shvstvecd*/, {1, 0}},
+    {109 /*smaia*/, {1, 0}},
+    {115 /*smcdeleg*/, {1, 0}},
+    {124 /*smcntrpmf*/, {1, 0}},
+    {134 /*smcsrind*/, {1, 0}},
+    {143 /*smctr*/, {1, 0}},
+    {149 /*smdbltrp*/, {1, 0}},
+    {158 /*smepmp*/, {1, 0}},
+    {165 /*smmpm*/, {1, 0}},
+    {171 /*smnpm*/, {1, 0}},
+    {177 /*smpmpdeleg*/, {1, 0}},
+    {188 /*smrnmi*/, {1, 0}},
+    {195 /*smstateen*/, {1, 0}},
+    {205 /*ssaia*/, {1, 0}},
+    {211 /*ssccfg*/, {1, 0}},
+    {218 /*ssccptr*/, {1, 0}},
+    {226 /*sscofpmf*/, {1, 0}},
+    {235 /*sscounterenw*/, {1, 0}},
+    {248 /*sscsrind*/, {1, 0}},
+    {257 /*ssctr*/, {1, 0}},
+    {263 /*ssdbltrp*/, {1, 0}},
+    {272 /*ssnpm*/, {1, 0}},
+    {278 /*sspm*/, {1, 0}},
+    {283 /*sspmp*/, {1, 0}},
+    {289 /*sspmpen*/, {1, 0}},
+    {297 /*ssqosid*/, {1, 0}},
+    {305 /*ssstateen*/, {1, 0}},
+    {315 /*ssstrict*/, {1, 0}},
+    {324 /*sstc*/, {1, 0}},
+    {329 /*sstvala*/, {1, 0}},
+    {337 /*sstvecd*/, {1, 0}},
+    {345 /*ssu64xl*/, {1, 0}},
+    {353 /*supm*/, {1, 0}},
+    {358 /*svade*/, {1, 0}},
+    {364 /*svadu*/, {1, 0}},
+    {370 /*svbare*/, {1, 0}},
+    {377 /*svinval*/, {1, 0}},
+    {385 /*svnapot*/, {1, 0}},
+    {393 /*svpbmt*/, {1, 0}},
+    {400 /*svrsw60t59b*/, {1, 0}},
+    {412 /*svvptc*/, {1, 0}},
+    {419 /*v*/, {1, 0}},
+    {421 /*xaifet*/, {1, 0}},
+    {428 /*xandesbfhcvt*/, {5, 0}},
+    {441 /*xandesperf*/, {5, 0}},
+    {452 /*xandesvbfhcvt*/, {5, 0}},
+    {466 /*xandesvdot*/, {5, 0}},
+    {477 /*xandesvpackfph*/, {5, 0}},
+    {492 /*xandesvsinth*/, {5, 0}},
+    {505 /*xandesvsintload*/, {5, 0}},
+    {521 /*xcheriot*/, {1, 0}},
+    {530 /*xcvalu*/, {1, 0}},
+    {537 /*xcvbi*/, {1, 0}},
+    {543 /*xcvbitmanip*/, {1, 0}},
+    {555 /*xcvelw*/, {1, 0}},
+    {562 /*xcvmac*/, {1, 0}},
+    {569 /*xcvmem*/, {1, 0}},
+    {576 /*xcvsimd*/, {1, 0}},
+    {584 /*xmipscbop*/, {1, 0}},
+    {594 /*xmipscmov*/, {1, 0}},
+    {604 /*xmipsexectl*/, {1, 0}},
+    {616 /*xmipslsp*/, {1, 0}},
+    {625 /*xqccmp*/, {0, 3}},
+    {632 /*xqci*/, {0, 13}},
+    {637 /*xqcia*/, {0, 7}},
+    {643 /*xqciac*/, {0, 3}},
+    {650 /*xqcibi*/, {0, 2}},
+    {657 /*xqcibm*/, {0, 8}},
+    {664 /*xqcicli*/, {0, 3}},
+    {672 /*xqcicm*/, {0, 2}},
+    {679 /*xqcics*/, {0, 2}},
+    {686 /*xqcicsr*/, {0, 4}},
+    {694 /*xqciint*/, {0, 10}},
+    {702 /*xqciio*/, {0, 1}},
+    {709 /*xqcilb*/, {0, 2}},
+    {716 /*xqcili*/, {0, 2}},
+    {723 /*xqcilia*/, {0, 2}},
+    {731 /*xqcilo*/, {0, 3}},
+    {738 /*xqcilsm*/, {0, 6}},
+    {746 /*xqcisim*/, {0, 2}},
+    {754 /*xqcisls*/, {0, 2}},
+    {762 /*xqcisync*/, {0, 3}},
+    {771 /*xsfcease*/, {1, 0}},
+    {780 /*xsfmm128t*/, {0, 6}},
+    {790 /*xsfmm16t*/, {0, 6}},
+    {799 /*xsfmm32a*/, {0, 6}},
+    {808 /*xsfmm32a16f*/, {0, 6}},
+    {820 /*xsfmm32a32f*/, {0, 6}},
+    {832 /*xsfmm32a8f*/, {0, 6}},
+    {843 /*xsfmm32a8i*/, {0, 6}},
+    {854 /*xsfmm32t*/, {0, 6}},
+    {863 /*xsfmm64a64f*/, {0, 6}},
+    {875 /*xsfmm64t*/, {0, 6}},
+    {884 /*xsfmmbase*/, {0, 6}},
+    {894 /*xsfvcp*/, {1, 0}},
+    {901 /*xsfvfbfexp16e*/, {0, 5}},
+    {915 /*xsfvfexp16e*/, {0, 5}},
+    {927 /*xsfvfexp32e*/, {0, 5}},
+    {939 /*xsfvfexpa*/, {0, 2}},
+    {949 /*xsfvfexpa64e*/, {0, 2}},
+    {962 /*xsfvfnrclipxfqf*/, {1, 0}},
+    {978 /*xsfvfofp4min*/, {0, 1}},
+    {991 /*xsfvfwmaccqqq*/, {1, 0}},
+    {1005 /*xsfvqmaccdod*/, {1, 0}},
+    {1018 /*xsfvqmaccqoq*/, {1, 0}},
+    {1031 /*xsifivecdiscarddlone*/, {1, 0}},
+    {1052 /*xsifivecflushdlone*/, {1, 0}},
+    {1071 /*xsmtvdot*/, {1, 0}},
+    {1080 /*xsmtvdotii*/, {1, 0}},
+    {1091 /*xtheadba*/, {1, 0}},
+    {1100 /*xtheadbb*/, {1, 0}},
+    {1109 /*xtheadbs*/, {1, 0}},
+    {1118 /*xtheadcmo*/, {1, 0}},
+    {1128 /*xtheadcondmov*/, {1, 0}},
+    {1142 /*xtheadfmemidx*/, {1, 0}},
+    {1156 /*xtheadmac*/, {1, 0}},
+    {1166 /*xtheadmemidx*/, {1, 0}},
+    {1179 /*xtheadmempair*/, {1, 0}},
+    {1193 /*xtheadsync*/, {1, 0}},
+    {1204 /*xtheadvdot*/, {1, 0}},
+    {1215 /*xwchc*/, {2, 2}},
+    {1221 /*za128rs*/, {1, 0}},
+    {1229 /*za64rs*/, {1, 0}},
+    {1236 /*zaamo*/, {1, 0}},
+    {1242 /*zabha*/, {1, 0}},
+    {1248 /*zacas*/, {1, 0}},
+    {1254 /*zalasr*/, {1, 0}},
+    {1261 /*zalrsc*/, {1, 0}},
+    {1268 /*zama16b*/, {1, 0}},
+    {1276 /*zawrs*/, {1, 0}},
+    {1282 /*zba*/, {1, 0}},
+    {1286 /*zbb*/, {1, 0}},
+    {1290 /*zbc*/, {1, 0}},
+    {1294 /*zbkb*/, {1, 0}},
+    {1299 /*zbkc*/, {1, 0}},
+    {1304 /*zbkx*/, {1, 0}},
+    {1309 /*zbs*/, {1, 0}},
+    {1313 /*zca*/, {1, 0}},
+    {1317 /*zcb*/, {1, 0}},
+    {1321 /*zcd*/, {1, 0}},
+    {1325 /*zce*/, {1, 0}},
+    {1329 /*zcf*/, {1, 0}},
+    {1333 /*zclsd*/, {1, 0}},
+    {1339 /*zcmop*/, {1, 0}},
+    {1345 /*zcmp*/, {1, 0}},
+    {1350 /*zcmt*/, {1, 0}},
+    {1355 /*zdinx*/, {1, 0}},
+    {1361 /*zfa*/, {1, 0}},
+    {1365 /*zfbfmin*/, {1, 0}},
+    {1373 /*zfh*/, {1, 0}},
+    {1377 /*zfhmin*/, {1, 0}},
+    {1384 /*zfinx*/, {1, 0}},
+    {1390 /*zhinx*/, {1, 0}},
+    {1396 /*zhinxmin*/, {1, 0}},
+    {1405 /*zic64b*/, {1, 0}},
+    {1412 /*zicbom*/, {1, 0}},
+    {1419 /*zicbop*/, {1, 0}},
+    {1426 /*zicboz*/, {1, 0}},
+    {1433 /*ziccamoa*/, {1, 0}},
+    {1442 /*ziccamoc*/, {1, 0}},
+    {1451 /*ziccid*/, {1, 0}},
+    {1458 /*ziccif*/, {1, 0}},
+    {1465 /*zicclsm*/, {1, 0}},
+    {1473 /*ziccrse*/, {1, 0}},
+    {1481 /*zicfiss*/, {1, 0}},
+    {1489 /*zicntr*/, {2, 0}},
+    {1496 /*zicond*/, {1, 0}},
+    {1503 /*zicsr*/, {2, 0}},
+    {1509 /*zifencei*/, {2, 0}},
+    {1518 /*zihintntl*/, {1, 0}},
+    {1528 /*zihintpause*/, {2, 0}},
+    {1540 /*zihpm*/, {2, 0}},
+    {1546 /*zilsd*/, {1, 0}},
+    {1552 /*zimop*/, {1, 0}},
+    {1558 /*zk*/, {1, 0}},
+    {1561 /*zkn*/, {1, 0}},
+    {1565 /*zknd*/, {1, 0}},
+    {1570 /*zkne*/, {1, 0}},
+    {1575 /*zknh*/, {1, 0}},
+    {1580 /*zkr*/, {1, 0}},
+    {1584 /*zks*/, {1, 0}},
+    {1588 /*zksed*/, {1, 0}},
+    {1594 /*zksh*/, {1, 0}},
+    {1599 /*zkt*/, {1, 0}},
+    {1603 /*zmmul*/, {1, 0}},
+    {1609 /*ztso*/, {1, 0}},
+    {1614 /*zvbb*/, {1, 0}},
+    {1619 /*zvbc*/, {1, 0}},
+    {1624 /*zve32f*/, {1, 0}},
+    {1631 /*zve32x*/, {1, 0}},
+    {1638 /*zve64d*/, {1, 0}},
+    {1645 /*zve64f*/, {1, 0}},
+    {1652 /*zve64x*/, {1, 0}},
+    {1659 /*zvfbfmin*/, {1, 0}},
+    {1668 /*zvfbfwma*/, {1, 0}},
+    {1677 /*zvfh*/, {1, 0}},
+    {1682 /*zvfhmin*/, {1, 0}},
+    {1690 /*zvkb*/, {1, 0}},
+    {1695 /*zvkg*/, {1, 0}},
+    {1700 /*zvkn*/, {1, 0}},
+    {1705 /*zvknc*/, {1, 0}},
+    {1711 /*zvkned*/, {1, 0}},
+    {1718 /*zvkng*/, {1, 0}},
+    {1724 /*zvknha*/, {1, 0}},
+    {1731 /*zvknhb*/, {1, 0}},
+    {1738 /*zvks*/, {1, 0}},
+    {1743 /*zvksc*/, {1, 0}},
+    {1749 /*zvksed*/, {1, 0}},
+    {1756 /*zvksg*/, {1, 0}},
+    {1762 /*zvksh*/, {1, 0}},
+    {1768 /*zvkt*/, {1, 0}},
+    {1773 /*zvl1024b*/, {1, 0}},
+    {1782 /*zvl128b*/, {1, 0}},
+    {1790 /*zvl16384b*/, {1, 0}},
+    {1800 /*zvl2048b*/, {1, 0}},
+    {1809 /*zvl256b*/, {1, 0}},
+    {1817 /*zvl32768b*/, {1, 0}},
+    {1827 /*zvl32b*/, {1, 0}},
+    {1834 /*zvl4096b*/, {1, 0}},
+    {1843 /*zvl512b*/, {1, 0}},
+    {1851 /*zvl64b*/, {1, 0}},
+    {1858 /*zvl65536b*/, {1, 0}},
+    {1868 /*zvl8192b*/, {1, 0}},
 };
 static const RISCVSupportedExtension SupportedExperimentalExtensions[] = {
-    {"p", {0, 21}},
-    {"smcsps", {0, 20}},
-    {"smehv", {0, 20}},
-    {"smidctrl", {0, 20}},
-    {"smijt", {0, 20}},
-    {"smip", {0, 20}},
-    {"smnip", {0, 20}},
-    {"smpmpmt", {0, 6}},
-    {"sscsps", {0, 20}},
-    {"ssehv", {0, 20}},
-    {"ssidctrl", {0, 20}},
-    {"ssijt", {0, 20}},
-    {"ssip", {0, 20}},
-    {"ssnip", {0, 20}},
-    {"svukte", {1, 0}},
-    {"xqccmi", {0, 2}},
-    {"xqccmt", {0, 1}},
-    {"xsfmclic", {0, 1}},
-    {"xsfsclic", {0, 1}},
-    {"y", {0, 910}},
-    {"zibi", {0, 1}},
-    {"zicfilp", {1, 0}},
-    {"zilx", {0, 1}},
-    {"zvabd", {0, 9}},
-    {"zvbc32e", {0, 7}},
-    {"zvdot4a8i", {0, 1}},
-    {"zvfbdota32f", {0, 2}},
-    {"zvfbfa", {0, 1}},
-    {"zvfofp8min", {0, 9}},
-    {"zvfqwbdota8f", {0, 2}},
-    {"zvfqwdota8f", {0, 2}},
-    {"zvfwbdota16bf", {0, 2}},
-    {"zvfwdota16bf", {0, 2}},
-    {"zvkgs", {0, 7}},
-    {"zvqwbdota16i", {0, 2}},
-    {"zvqwbdota8i", {0, 2}},
-    {"zvqwdota16i", {0, 2}},
-    {"zvqwdota8i", {0, 2}},
-    {"zvvfmm", {0, 1}},
-    {"zvvmm", {0, 1}},
-    {"zvvmtls", {0, 1}},
-    {"zvvmttls", {0, 1}},
-    {"zvzip", {0, 3}},
-    {"zyhybrid", {0, 910}},
+    {1877 /*p*/, {0, 21}},
+    {1879 /*smcsps*/, {0, 20}},
+    {1886 /*smehv*/, {0, 20}},
+    {1892 /*smidctrl*/, {0, 20}},
+    {1901 /*smijt*/, {0, 20}},
+    {1907 /*smip*/, {0, 20}},
+    {1912 /*smnip*/, {0, 20}},
+    {1918 /*smpmpmt*/, {0, 6}},
+    {1926 /*sscsps*/, {0, 20}},
+    {1933 /*ssehv*/, {0, 20}},
+    {1939 /*ssidctrl*/, {0, 20}},
+    {1948 /*ssijt*/, {0, 20}},
+    {1954 /*ssip*/, {0, 20}},
+    {1959 /*ssnip*/, {0, 20}},
+    {1965 /*svukte*/, {1, 0}},
+    {1972 /*xqccmi*/, {0, 2}},
+    {1979 /*xqccmt*/, {0, 1}},
+    {1986 /*xsfmclic*/, {0, 1}},
+    {1995 /*xsfsclic*/, {0, 1}},
+    {2004 /*y*/, {0, 910}},
+    {2006 /*zibi*/, {0, 1}},
+    {2011 /*zicfilp*/, {1, 0}},
+    {2019 /*zilx*/, {0, 1}},
+    {2024 /*zvabd*/, {0, 9}},
+    {2030 /*zvbc32e*/, {0, 7}},
+    {2038 /*zvdot4a8i*/, {0, 1}},
+    {2048 /*zvfbdota32f*/, {0, 2}},
+    {2060 /*zvfbfa*/, {0, 1}},
+    {2067 /*zvfofp8min*/, {0, 9}},
+    {2078 /*zvfqwbdota8f*/, {0, 2}},
+    {2091 /*zvfqwdota8f*/, {0, 2}},
+    {2103 /*zvfwbdota16bf*/, {0, 2}},
+    {2117 /*zvfwdota16bf*/, {0, 2}},
+    {2130 /*zvkgs*/, {0, 7}},
+    {2136 /*zvqwbdota16i*/, {0, 2}},
+    {2149 /*zvqwbdota8i*/, {0, 2}},
+    {2161 /*zvqwdota16i*/, {0, 2}},
+    {2173 /*zvqwdota8i*/, {0, 2}},
+    {2184 /*zvvfmm*/, {0, 1}},
+    {2191 /*zvvmm*/, {0, 1}},
+    {2197 /*zvvmtls*/, {0, 1}},
+    {2205 /*zvvmttls*/, {0, 1}},
+    {2214 /*zvzip*/, {0, 3}},
+    {2220 /*zyhybrid*/, {0, 910}},
 };
 
 #endif // GET_SUPPORTED_EXTENSIONS
@@ -298,252 +299,644 @@ static const RISCVSupportedExtension SupportedExperimentalExtensions[] = {
 
 
 static constexpr ImpliedExtsEntry ImpliedExts[] = {
-    { {"a"}, "zaamo"},
-    { {"a"}, "zalrsc"},
-    { {"b"}, "zba"},
-    { {"b"}, "zbb"},
-    { {"b"}, "zbs"},
-    { {"c"}, "zca"},
-    { {"d"}, "f"},
-    { {"f"}, "zicsr"},
-    { {"m"}, "zmmul"},
-    { {"p"}, "zba"},
-    { {"p"}, "zbb"},
-    { {"p"}, "zicsr"},
-    { {"p"}, "zmmul"},
-    { {"q"}, "d"},
-    { {"sha"}, "h"},
-    { {"sha"}, "shcounterenw"},
-    { {"sha"}, "shgatpa"},
-    { {"sha"}, "shtvala"},
-    { {"sha"}, "shvsatpa"},
-    { {"sha"}, "shvstvala"},
-    { {"sha"}, "shvstvecd"},
-    { {"sha"}, "ssstateen"},
-    { {"smctr"}, "sscsrind"},
-    { {"smdbltrp"}, "zicsr"},
-    { {"smehv"}, "smijt"},
-    { {"smidctrl"}, "smaia"},
-    { {"smidctrl"}, "smcsrind"},
-    { {"smnip"}, "smidctrl"},
-    { {"smpmpdeleg"}, "smcsrind"},
-    { {"smpmpdeleg"}, "sspmp"},
-    { {"sscsps"}, "smcsps"},
-    { {"ssctr"}, "sscsrind"},
-    { {"ssdbltrp"}, "zicsr"},
-    { {"ssehv"}, "ssijt"},
-    { {"ssidctrl"}, "ssaia"},
-    { {"ssidctrl"}, "sscsrind"},
-    { {"ssnip"}, "ssidctrl"},
-    { {"sspmp"}, "sscsrind"},
-    { {"sspmpen"}, "sspmp"},
-    { {"v"}, "zve64d"},
-    { {"v"}, "zvl128b"},
-    { {"xaifet"}, "f"},
-    { {"xandesbfhcvt"}, "f"},
-    { {"xandesvbfhcvt"}, "zve32f"},
-    { {"xandesvdot"}, "zve32x"},
-    { {"xandesvpackfph"}, "f"},
-    { {"xandesvsinth"}, "zve32x"},
-    { {"xandesvsintload"}, "zve32x"},
-    { {"xcheriot"}, "e"},
-    { {"xcheriot"}, "m"},
-    { {"xcheriot"}, "zca"},
-    { {"xqccmi"}, "zca"},
-    { {"xqccmi"}, "zicsr"},
-    { {"xqccmp"}, "zca"},
-    { {"xqccmt"}, "zca"},
-    { {"xqccmt"}, "zicsr"},
-    { {"xqci"}, "xqcia"},
-    { {"xqci"}, "xqciac"},
-    { {"xqci"}, "xqcibi"},
-    { {"xqci"}, "xqcibm"},
-    { {"xqci"}, "xqcicli"},
-    { {"xqci"}, "xqcicm"},
-    { {"xqci"}, "xqcics"},
-    { {"xqci"}, "xqcicsr"},
-    { {"xqci"}, "xqciint"},
-    { {"xqci"}, "xqciio"},
-    { {"xqci"}, "xqcilb"},
-    { {"xqci"}, "xqcili"},
-    { {"xqci"}, "xqcilia"},
-    { {"xqci"}, "xqcilo"},
-    { {"xqci"}, "xqcilsm"},
-    { {"xqci"}, "xqcisim"},
-    { {"xqci"}, "xqcisls"},
-    { {"xqci"}, "xqcisync"},
-    { {"xqciac"}, "zca"},
-    { {"xqcibi"}, "zca"},
-    { {"xqcibm"}, "zca"},
-    { {"xqcicm"}, "zca"},
-    { {"xqciint"}, "zca"},
-    { {"xqcilb"}, "zca"},
-    { {"xqcili"}, "zca"},
-    { {"xqcilia"}, "zca"},
-    { {"xqcilo"}, "zca"},
-    { {"xqcisim"}, "zca"},
-    { {"xqcisync"}, "zca"},
-    { {"xsfmm128t"}, "xsfmmbase"},
-    { {"xsfmm128t"}, "zvl512b"},
-    { {"xsfmm16t"}, "xsfmmbase"},
-    { {"xsfmm16t"}, "zvl64b"},
-    { {"xsfmm32a"}, "xsfmm32a16f"},
-    { {"xsfmm32a"}, "xsfmm32a32f"},
-    { {"xsfmm32a"}, "xsfmm32a8i"},
-    { {"xsfmm32a16f"}, "xsfmmbase"},
-    { {"xsfmm32a16f"}, "zve32f"},
-    { {"xsfmm32a32f"}, "xsfmmbase"},
-    { {"xsfmm32a32f"}, "zve32f"},
-    { {"xsfmm32a8f"}, "xsfmmbase"},
-    { {"xsfmm32a8f"}, "zve32f"},
-    { {"xsfmm32a8i"}, "xsfmmbase"},
-    { {"xsfmm32t"}, "xsfmmbase"},
-    { {"xsfmm32t"}, "zvl128b"},
-    { {"xsfmm64a64f"}, "xsfmmbase"},
-    { {"xsfmm64a64f"}, "zve64d"},
-    { {"xsfmm64t"}, "xsfmmbase"},
-    { {"xsfmm64t"}, "zvl256b"},
-    { {"xsfmmbase"}, "zve32x"},
-    { {"xsfvcp"}, "zve32x"},
-    { {"xsfvfexp16e"}, "zvfh"},
-    { {"xsfvfexp32e"}, "zve32f"},
-    { {"xsfvfexpa"}, "zve32f"},
-    { {"xsfvfexpa64e"}, "xsfvfexpa"},
-    { {"xsfvfexpa64e"}, "zve64d"},
-    { {"xsfvfnrclipxfqf"}, "zve32f"},
-    { {"xsfvfwmaccqqq"}, "zvfbfmin"},
-    { {"xsfvfwmaccqqq"}, "zvl128b"},
-    { {"xsfvqmaccdod"}, "zve32x"},
-    { {"xsfvqmaccdod"}, "zvl128b"},
-    { {"xsfvqmaccqoq"}, "zve32x"},
-    { {"xsfvqmaccqoq"}, "zvl256b"},
-    { {"xsmtvdot"}, "zve32f"},
-    { {"xsmtvdotii"}, "zve32f"},
-    { {"xtheadvdot"}, "v"},
-    { {"xwchc"}, "zca"},
-    { {"zabha"}, "zaamo"},
-    { {"zacas"}, "zaamo"},
-    { {"zbc"}, "zbkc"},
-    { {"zcb"}, "zca"},
-    { {"zcd"}, "d"},
-    { {"zcd"}, "zca"},
-    { {"zce"}, "zca"},
-    { {"zce"}, "zcb"},
-    { {"zce"}, "zcmp"},
-    { {"zce"}, "zcmt"},
-    { {"zcf"}, "f"},
-    { {"zcf"}, "zca"},
-    { {"zclsd"}, "zca"},
-    { {"zclsd"}, "zilsd"},
-    { {"zcmop"}, "zca"},
-    { {"zcmp"}, "zca"},
-    { {"zcmt"}, "zca"},
-    { {"zcmt"}, "zicsr"},
-    { {"zdinx"}, "zfinx"},
-    { {"zfa"}, "f"},
-    { {"zfbfmin"}, "f"},
-    { {"zfh"}, "zfhmin"},
-    { {"zfhmin"}, "f"},
-    { {"zfinx"}, "zicsr"},
-    { {"zhinx"}, "zhinxmin"},
-    { {"zhinxmin"}, "zfinx"},
-    { {"ziccid"}, "ziccif"},
-    { {"zicfilp"}, "zicsr"},
-    { {"zicfiss"}, "zicsr"},
-    { {"zicfiss"}, "zimop"},
-    { {"zicntr"}, "zicsr"},
-    { {"zihpm"}, "zicsr"},
-    { {"zk"}, "zkn"},
-    { {"zk"}, "zkr"},
-    { {"zk"}, "zkt"},
-    { {"zkn"}, "zbkb"},
-    { {"zkn"}, "zbkc"},
-    { {"zkn"}, "zbkx"},
-    { {"zkn"}, "zknd"},
-    { {"zkn"}, "zkne"},
-    { {"zkn"}, "zknh"},
-    { {"zks"}, "zbkb"},
-    { {"zks"}, "zbkc"},
-    { {"zks"}, "zbkx"},
-    { {"zks"}, "zksed"},
-    { {"zks"}, "zksh"},
-    { {"zvabd"}, "zve32x"},
-    { {"zvbb"}, "zvkb"},
-    { {"zvbc"}, "zve64x"},
-    { {"zvbc32e"}, "zve32x"},
-    { {"zvdot4a8i"}, "zve32x"},
-    { {"zve32f"}, "f"},
-    { {"zve32f"}, "zve32x"},
-    { {"zve32x"}, "zicsr"},
-    { {"zve32x"}, "zvl32b"},
-    { {"zve64d"}, "d"},
-    { {"zve64d"}, "zve64f"},
-    { {"zve64f"}, "zve32f"},
-    { {"zve64f"}, "zve64x"},
-    { {"zve64x"}, "zve32x"},
-    { {"zve64x"}, "zvl64b"},
-    { {"zvfbdota32f"}, "zve32f"},
-    { {"zvfbfa"}, "zfbfmin"},
-    { {"zvfbfa"}, "zve32f"},
-    { {"zvfbfmin"}, "zve32f"},
-    { {"zvfbfwma"}, "zfbfmin"},
-    { {"zvfbfwma"}, "zvfbfmin"},
-    { {"zvfh"}, "zfhmin"},
-    { {"zvfh"}, "zvfhmin"},
-    { {"zvfhmin"}, "zve32f"},
-    { {"zvfofp8min"}, "zve32f"},
-    { {"zvfqwbdota8f"}, "zve32f"},
-    { {"zvfqwdota8f"}, "zve32f"},
-    { {"zvfwbdota16bf"}, "zve32f"},
-    { {"zvfwdota16bf"}, "zve32f"},
-    { {"zvkb"}, "zve32x"},
-    { {"zvkg"}, "zve32x"},
-    { {"zvkgs"}, "zvkg"},
-    { {"zvkn"}, "zvkb"},
-    { {"zvkn"}, "zvkned"},
-    { {"zvkn"}, "zvknhb"},
-    { {"zvkn"}, "zvkt"},
-    { {"zvknc"}, "zvbc"},
-    { {"zvknc"}, "zvkn"},
-    { {"zvkned"}, "zve32x"},
-    { {"zvkng"}, "zvkg"},
-    { {"zvkng"}, "zvkn"},
-    { {"zvknha"}, "zve32x"},
-    { {"zvknhb"}, "zve64x"},
-    { {"zvknhb"}, "zvknha"},
-    { {"zvks"}, "zvkb"},
-    { {"zvks"}, "zvksed"},
-    { {"zvks"}, "zvksh"},
-    { {"zvks"}, "zvkt"},
-    { {"zvksc"}, "zvbc"},
-    { {"zvksc"}, "zvks"},
-    { {"zvksed"}, "zve32x"},
-    { {"zvksg"}, "zvkg"},
-    { {"zvksg"}, "zvks"},
-    { {"zvksh"}, "zve32x"},
-    { {"zvl1024b"}, "zvl512b"},
-    { {"zvl128b"}, "zvl64b"},
-    { {"zvl16384b"}, "zvl8192b"},
-    { {"zvl2048b"}, "zvl1024b"},
-    { {"zvl256b"}, "zvl128b"},
-    { {"zvl32768b"}, "zvl16384b"},
-    { {"zvl4096b"}, "zvl2048b"},
-    { {"zvl512b"}, "zvl256b"},
-    { {"zvl64b"}, "zvl32b"},
-    { {"zvl65536b"}, "zvl32768b"},
-    { {"zvl8192b"}, "zvl4096b"},
-    { {"zvqwbdota16i"}, "zve64x"},
-    { {"zvqwbdota8i"}, "zve32x"},
-    { {"zvqwdota16i"}, "zve64x"},
-    { {"zvqwdota8i"}, "zve32x"},
-    { {"zvvfmm"}, "zve32f"},
-    { {"zvvmm"}, "zve32x"},
-    { {"zvvmtls"}, "zve32x"},
-    { {"zvvmttls"}, "zve32x"},
-    { {"zvzip"}, "zve32x"},
+    {1 /*a*/, 1236 /*zaamo*/},
+    {1 /*a*/, 1261 /*zalrsc*/},
+    {3 /*b*/, 1282 /*zba*/},
+    {3 /*b*/, 1286 /*zbb*/},
+    {3 /*b*/, 1309 /*zbs*/},
+    {5 /*c*/, 1313 /*zca*/},
+    {7 /*d*/, 11 /*f*/},
+    {11 /*f*/, 1503 /*zicsr*/},
+    {17 /*m*/, 1603 /*zmmul*/},
+    {1877 /*p*/, 1282 /*zba*/},
+    {1877 /*p*/, 1286 /*zbb*/},
+    {1877 /*p*/, 1503 /*zicsr*/},
+    {1877 /*p*/, 1603 /*zmmul*/},
+    {19 /*q*/, 7 /*d*/},
+    {34 /*sha*/, 13 /*h*/},
+    {34 /*sha*/, 38 /*shcounterenw*/},
+    {34 /*sha*/, 51 /*shgatpa*/},
+    {34 /*sha*/, 72 /*shtvala*/},
+    {34 /*sha*/, 80 /*shvsatpa*/},
+    {34 /*sha*/, 89 /*shvstvala*/},
+    {34 /*sha*/, 99 /*shvstvecd*/},
+    {34 /*sha*/, 305 /*ssstateen*/},
+    {143 /*smctr*/, 248 /*sscsrind*/},
+    {149 /*smdbltrp*/, 1503 /*zicsr*/},
+    {1886 /*smehv*/, 1901 /*smijt*/},
+    {1892 /*smidctrl*/, 109 /*smaia*/},
+    {1892 /*smidctrl*/, 134 /*smcsrind*/},
+    {1912 /*smnip*/, 1892 /*smidctrl*/},
+    {177 /*smpmpdeleg*/, 134 /*smcsrind*/},
+    {177 /*smpmpdeleg*/, 283 /*sspmp*/},
+    {1926 /*sscsps*/, 1879 /*smcsps*/},
+    {257 /*ssctr*/, 248 /*sscsrind*/},
+    {263 /*ssdbltrp*/, 1503 /*zicsr*/},
+    {1933 /*ssehv*/, 1948 /*ssijt*/},
+    {1939 /*ssidctrl*/, 205 /*ssaia*/},
+    {1939 /*ssidctrl*/, 248 /*sscsrind*/},
+    {1959 /*ssnip*/, 1939 /*ssidctrl*/},
+    {283 /*sspmp*/, 248 /*sscsrind*/},
+    {289 /*sspmpen*/, 283 /*sspmp*/},
+    {419 /*v*/, 1638 /*zve64d*/},
+    {419 /*v*/, 1782 /*zvl128b*/},
+    {421 /*xaifet*/, 11 /*f*/},
+    {428 /*xandesbfhcvt*/, 11 /*f*/},
+    {452 /*xandesvbfhcvt*/, 1624 /*zve32f*/},
+    {466 /*xandesvdot*/, 1631 /*zve32x*/},
+    {477 /*xandesvpackfph*/, 11 /*f*/},
+    {492 /*xandesvsinth*/, 1631 /*zve32x*/},
+    {505 /*xandesvsintload*/, 1631 /*zve32x*/},
+    {521 /*xcheriot*/, 9 /*e*/},
+    {521 /*xcheriot*/, 17 /*m*/},
+    {521 /*xcheriot*/, 1313 /*zca*/},
+    {1972 /*xqccmi*/, 1313 /*zca*/},
+    {1972 /*xqccmi*/, 1503 /*zicsr*/},
+    {625 /*xqccmp*/, 1313 /*zca*/},
+    {1979 /*xqccmt*/, 1313 /*zca*/},
+    {1979 /*xqccmt*/, 1503 /*zicsr*/},
+    {632 /*xqci*/, 637 /*xqcia*/},
+    {632 /*xqci*/, 643 /*xqciac*/},
+    {632 /*xqci*/, 650 /*xqcibi*/},
+    {632 /*xqci*/, 657 /*xqcibm*/},
+    {632 /*xqci*/, 664 /*xqcicli*/},
+    {632 /*xqci*/, 672 /*xqcicm*/},
+    {632 /*xqci*/, 679 /*xqcics*/},
+    {632 /*xqci*/, 686 /*xqcicsr*/},
+    {632 /*xqci*/, 694 /*xqciint*/},
+    {632 /*xqci*/, 702 /*xqciio*/},
+    {632 /*xqci*/, 709 /*xqcilb*/},
+    {632 /*xqci*/, 716 /*xqcili*/},
+    {632 /*xqci*/, 723 /*xqcilia*/},
+    {632 /*xqci*/, 731 /*xqcilo*/},
+    {632 /*xqci*/, 738 /*xqcilsm*/},
+    {632 /*xqci*/, 746 /*xqcisim*/},
+    {632 /*xqci*/, 754 /*xqcisls*/},
+    {632 /*xqci*/, 762 /*xqcisync*/},
+    {643 /*xqciac*/, 1313 /*zca*/},
+    {650 /*xqcibi*/, 1313 /*zca*/},
+    {657 /*xqcibm*/, 1313 /*zca*/},
+    {672 /*xqcicm*/, 1313 /*zca*/},
+    {694 /*xqciint*/, 1313 /*zca*/},
+    {709 /*xqcilb*/, 1313 /*zca*/},
+    {716 /*xqcili*/, 1313 /*zca*/},
+    {723 /*xqcilia*/, 1313 /*zca*/},
+    {731 /*xqcilo*/, 1313 /*zca*/},
+    {746 /*xqcisim*/, 1313 /*zca*/},
+    {762 /*xqcisync*/, 1313 /*zca*/},
+    {780 /*xsfmm128t*/, 884 /*xsfmmbase*/},
+    {780 /*xsfmm128t*/, 1843 /*zvl512b*/},
+    {790 /*xsfmm16t*/, 884 /*xsfmmbase*/},
+    {790 /*xsfmm16t*/, 1851 /*zvl64b*/},
+    {799 /*xsfmm32a*/, 808 /*xsfmm32a16f*/},
+    {799 /*xsfmm32a*/, 820 /*xsfmm32a32f*/},
+    {799 /*xsfmm32a*/, 843 /*xsfmm32a8i*/},
+    {808 /*xsfmm32a16f*/, 884 /*xsfmmbase*/},
+    {808 /*xsfmm32a16f*/, 1624 /*zve32f*/},
+    {820 /*xsfmm32a32f*/, 884 /*xsfmmbase*/},
+    {820 /*xsfmm32a32f*/, 1624 /*zve32f*/},
+    {832 /*xsfmm32a8f*/, 884 /*xsfmmbase*/},
+    {832 /*xsfmm32a8f*/, 1624 /*zve32f*/},
+    {843 /*xsfmm32a8i*/, 884 /*xsfmmbase*/},
+    {854 /*xsfmm32t*/, 884 /*xsfmmbase*/},
+    {854 /*xsfmm32t*/, 1782 /*zvl128b*/},
+    {863 /*xsfmm64a64f*/, 884 /*xsfmmbase*/},
+    {863 /*xsfmm64a64f*/, 1638 /*zve64d*/},
+    {875 /*xsfmm64t*/, 884 /*xsfmmbase*/},
+    {875 /*xsfmm64t*/, 1809 /*zvl256b*/},
+    {884 /*xsfmmbase*/, 1631 /*zve32x*/},
+    {894 /*xsfvcp*/, 1631 /*zve32x*/},
+    {915 /*xsfvfexp16e*/, 1677 /*zvfh*/},
+    {927 /*xsfvfexp32e*/, 1624 /*zve32f*/},
+    {939 /*xsfvfexpa*/, 1624 /*zve32f*/},
+    {949 /*xsfvfexpa64e*/, 939 /*xsfvfexpa*/},
+    {949 /*xsfvfexpa64e*/, 1638 /*zve64d*/},
+    {962 /*xsfvfnrclipxfqf*/, 1624 /*zve32f*/},
+    {978 /*xsfvfofp4min*/, 1624 /*zve32f*/},
+    {991 /*xsfvfwmaccqqq*/, 1659 /*zvfbfmin*/},
+    {991 /*xsfvfwmaccqqq*/, 1782 /*zvl128b*/},
+    {1005 /*xsfvqmaccdod*/, 1631 /*zve32x*/},
+    {1005 /*xsfvqmaccdod*/, 1782 /*zvl128b*/},
+    {1018 /*xsfvqmaccqoq*/, 1631 /*zve32x*/},
+    {1018 /*xsfvqmaccqoq*/, 1809 /*zvl256b*/},
+    {1071 /*xsmtvdot*/, 1624 /*zve32f*/},
+    {1080 /*xsmtvdotii*/, 1624 /*zve32f*/},
+    {1204 /*xtheadvdot*/, 419 /*v*/},
+    {1215 /*xwchc*/, 1313 /*zca*/},
+    {1242 /*zabha*/, 1236 /*zaamo*/},
+    {1248 /*zacas*/, 1236 /*zaamo*/},
+    {1290 /*zbc*/, 1299 /*zbkc*/},
+    {1317 /*zcb*/, 1313 /*zca*/},
+    {1321 /*zcd*/, 7 /*d*/},
+    {1321 /*zcd*/, 1313 /*zca*/},
+    {1325 /*zce*/, 1313 /*zca*/},
+    {1325 /*zce*/, 1317 /*zcb*/},
+    {1325 /*zce*/, 1345 /*zcmp*/},
+    {1325 /*zce*/, 1350 /*zcmt*/},
+    {1329 /*zcf*/, 11 /*f*/},
+    {1329 /*zcf*/, 1313 /*zca*/},
+    {1333 /*zclsd*/, 1313 /*zca*/},
+    {1333 /*zclsd*/, 1546 /*zilsd*/},
+    {1339 /*zcmop*/, 1313 /*zca*/},
+    {1345 /*zcmp*/, 1313 /*zca*/},
+    {1350 /*zcmt*/, 1313 /*zca*/},
+    {1350 /*zcmt*/, 1503 /*zicsr*/},
+    {1355 /*zdinx*/, 1384 /*zfinx*/},
+    {1361 /*zfa*/, 11 /*f*/},
+    {1365 /*zfbfmin*/, 11 /*f*/},
+    {1373 /*zfh*/, 1377 /*zfhmin*/},
+    {1377 /*zfhmin*/, 11 /*f*/},
+    {1384 /*zfinx*/, 1503 /*zicsr*/},
+    {1390 /*zhinx*/, 1396 /*zhinxmin*/},
+    {1396 /*zhinxmin*/, 1384 /*zfinx*/},
+    {1451 /*ziccid*/, 1458 /*ziccif*/},
+    {2011 /*zicfilp*/, 1503 /*zicsr*/},
+    {1481 /*zicfiss*/, 1503 /*zicsr*/},
+    {1481 /*zicfiss*/, 1552 /*zimop*/},
+    {1489 /*zicntr*/, 1503 /*zicsr*/},
+    {1540 /*zihpm*/, 1503 /*zicsr*/},
+    {1558 /*zk*/, 1561 /*zkn*/},
+    {1558 /*zk*/, 1580 /*zkr*/},
+    {1558 /*zk*/, 1599 /*zkt*/},
+    {1561 /*zkn*/, 1294 /*zbkb*/},
+    {1561 /*zkn*/, 1299 /*zbkc*/},
+    {1561 /*zkn*/, 1304 /*zbkx*/},
+    {1561 /*zkn*/, 1565 /*zknd*/},
+    {1561 /*zkn*/, 1570 /*zkne*/},
+    {1561 /*zkn*/, 1575 /*zknh*/},
+    {1584 /*zks*/, 1294 /*zbkb*/},
+    {1584 /*zks*/, 1299 /*zbkc*/},
+    {1584 /*zks*/, 1304 /*zbkx*/},
+    {1584 /*zks*/, 1588 /*zksed*/},
+    {1584 /*zks*/, 1594 /*zksh*/},
+    {2024 /*zvabd*/, 1631 /*zve32x*/},
+    {1614 /*zvbb*/, 1690 /*zvkb*/},
+    {1619 /*zvbc*/, 1652 /*zve64x*/},
+    {2030 /*zvbc32e*/, 1631 /*zve32x*/},
+    {2038 /*zvdot4a8i*/, 1631 /*zve32x*/},
+    {1624 /*zve32f*/, 11 /*f*/},
+    {1624 /*zve32f*/, 1631 /*zve32x*/},
+    {1631 /*zve32x*/, 1503 /*zicsr*/},
+    {1631 /*zve32x*/, 1827 /*zvl32b*/},
+    {1638 /*zve64d*/, 7 /*d*/},
+    {1638 /*zve64d*/, 1645 /*zve64f*/},
+    {1645 /*zve64f*/, 1624 /*zve32f*/},
+    {1645 /*zve64f*/, 1652 /*zve64x*/},
+    {1652 /*zve64x*/, 1631 /*zve32x*/},
+    {1652 /*zve64x*/, 1851 /*zvl64b*/},
+    {2048 /*zvfbdota32f*/, 1624 /*zve32f*/},
+    {2060 /*zvfbfa*/, 1365 /*zfbfmin*/},
+    {2060 /*zvfbfa*/, 1624 /*zve32f*/},
+    {1659 /*zvfbfmin*/, 1624 /*zve32f*/},
+    {1668 /*zvfbfwma*/, 1365 /*zfbfmin*/},
+    {1668 /*zvfbfwma*/, 1659 /*zvfbfmin*/},
+    {1677 /*zvfh*/, 1377 /*zfhmin*/},
+    {1677 /*zvfh*/, 1682 /*zvfhmin*/},
+    {1682 /*zvfhmin*/, 1624 /*zve32f*/},
+    {2067 /*zvfofp8min*/, 1624 /*zve32f*/},
+    {2078 /*zvfqwbdota8f*/, 1624 /*zve32f*/},
+    {2091 /*zvfqwdota8f*/, 1624 /*zve32f*/},
+    {2103 /*zvfwbdota16bf*/, 1624 /*zve32f*/},
+    {2117 /*zvfwdota16bf*/, 1624 /*zve32f*/},
+    {1690 /*zvkb*/, 1631 /*zve32x*/},
+    {1695 /*zvkg*/, 1631 /*zve32x*/},
+    {2130 /*zvkgs*/, 1695 /*zvkg*/},
+    {1700 /*zvkn*/, 1690 /*zvkb*/},
+    {1700 /*zvkn*/, 1711 /*zvkned*/},
+    {1700 /*zvkn*/, 1731 /*zvknhb*/},
+    {1700 /*zvkn*/, 1768 /*zvkt*/},
+    {1705 /*zvknc*/, 1619 /*zvbc*/},
+    {1705 /*zvknc*/, 1700 /*zvkn*/},
+    {1711 /*zvkned*/, 1631 /*zve32x*/},
+    {1718 /*zvkng*/, 1695 /*zvkg*/},
+    {1718 /*zvkng*/, 1700 /*zvkn*/},
+    {1724 /*zvknha*/, 1631 /*zve32x*/},
+    {1731 /*zvknhb*/, 1652 /*zve64x*/},
+    {1731 /*zvknhb*/, 1724 /*zvknha*/},
+    {1738 /*zvks*/, 1690 /*zvkb*/},
+    {1738 /*zvks*/, 1749 /*zvksed*/},
+    {1738 /*zvks*/, 1762 /*zvksh*/},
+    {1738 /*zvks*/, 1768 /*zvkt*/},
+    {1743 /*zvksc*/, 1619 /*zvbc*/},
+    {1743 /*zvksc*/, 1738 /*zvks*/},
+    {1749 /*zvksed*/, 1631 /*zve32x*/},
+    {1756 /*zvksg*/, 1695 /*zvkg*/},
+    {1756 /*zvksg*/, 1738 /*zvks*/},
+    {1762 /*zvksh*/, 1631 /*zve32x*/},
+    {1773 /*zvl1024b*/, 1843 /*zvl512b*/},
+    {1782 /*zvl128b*/, 1851 /*zvl64b*/},
+    {1790 /*zvl16384b*/, 1868 /*zvl8192b*/},
+    {1800 /*zvl2048b*/, 1773 /*zvl1024b*/},
+    {1809 /*zvl256b*/, 1782 /*zvl128b*/},
+    {1817 /*zvl32768b*/, 1790 /*zvl16384b*/},
+    {1834 /*zvl4096b*/, 1800 /*zvl2048b*/},
+    {1843 /*zvl512b*/, 1809 /*zvl256b*/},
+    {1851 /*zvl64b*/, 1827 /*zvl32b*/},
+    {1858 /*zvl65536b*/, 1817 /*zvl32768b*/},
+    {1868 /*zvl8192b*/, 1834 /*zvl4096b*/},
+    {2136 /*zvqwbdota16i*/, 1652 /*zve64x*/},
+    {2149 /*zvqwbdota8i*/, 1631 /*zve32x*/},
+    {2161 /*zvqwdota16i*/, 1652 /*zve64x*/},
+    {2173 /*zvqwdota8i*/, 1631 /*zve32x*/},
+    {2184 /*zvvfmm*/, 1624 /*zve32f*/},
+    {2191 /*zvvmm*/, 1631 /*zve32x*/},
+    {2197 /*zvvmtls*/, 1631 /*zve32x*/},
+    {2205 /*zvvmttls*/, 1631 /*zve32x*/},
+    {2214 /*zvzip*/, 1631 /*zve32x*/},
 };
 
 #endif // GET_IMPLIED_EXTENSIONS
+
+#ifdef GET_RISCVExtensionBitmaskTable_IMPL
+
+static const RISCVExtensionBitmask ExtensionBitmask[]={
+    {1 /*a*/, 0, 0ULL},
+    {3 /*b*/, 0, 1ULL},
+    {5 /*c*/, 0, 2ULL},
+    {7 /*d*/, 0, 3ULL},
+    {9 /*e*/, 0, 4ULL},
+    {11 /*f*/, 0, 5ULL},
+    {13 /*h*/, 0, 7ULL},
+    {15 /*i*/, 0, 8ULL},
+    {17 /*m*/, 0, 12ULL},
+    {19 /*q*/, 0, 16ULL},
+    {419 /*v*/, 0, 21ULL},
+    {1248 /*zacas*/, 0, 26ULL},
+    {1282 /*zba*/, 0, 27ULL},
+    {1286 /*zbb*/, 0, 28ULL},
+    {1290 /*zbc*/, 0, 29ULL},
+    {1294 /*zbkb*/, 0, 30ULL},
+    {1299 /*zbkc*/, 0, 31ULL},
+    {1304 /*zbkx*/, 0, 32ULL},
+    {1309 /*zbs*/, 0, 33ULL},
+    {1361 /*zfa*/, 0, 34ULL},
+    {1373 /*zfh*/, 0, 35ULL},
+    {1377 /*zfhmin*/, 0, 36ULL},
+    {1426 /*zicboz*/, 0, 37ULL},
+    {1496 /*zicond*/, 0, 38ULL},
+    {1518 /*zihintntl*/, 0, 39ULL},
+    {1528 /*zihintpause*/, 0, 40ULL},
+    {1565 /*zknd*/, 0, 41ULL},
+    {1570 /*zkne*/, 0, 42ULL},
+    {1575 /*zknh*/, 0, 43ULL},
+    {1588 /*zksed*/, 0, 44ULL},
+    {1594 /*zksh*/, 0, 45ULL},
+    {1599 /*zkt*/, 0, 46ULL},
+    {1609 /*ztso*/, 0, 47ULL},
+    {1614 /*zvbb*/, 0, 48ULL},
+    {1619 /*zvbc*/, 0, 49ULL},
+    {1677 /*zvfh*/, 0, 50ULL},
+    {1682 /*zvfhmin*/, 0, 51ULL},
+    {1690 /*zvkb*/, 0, 52ULL},
+    {1695 /*zvkg*/, 0, 53ULL},
+    {1711 /*zvkned*/, 0, 54ULL},
+    {1724 /*zvknha*/, 0, 55ULL},
+    {1731 /*zvknhb*/, 0, 56ULL},
+    {1749 /*zvksed*/, 0, 57ULL},
+    {1762 /*zvksh*/, 0, 58ULL},
+    {1768 /*zvkt*/, 0, 59ULL},
+    {1631 /*zve32x*/, 0, 60ULL},
+    {1624 /*zve32f*/, 0, 61ULL},
+    {1652 /*zve64x*/, 0, 62ULL},
+    {1645 /*zve64f*/, 0, 63ULL},
+    {1638 /*zve64d*/, 1, 0ULL},
+    {1552 /*zimop*/, 1, 1ULL},
+    {1313 /*zca*/, 1, 2ULL},
+    {1317 /*zcb*/, 1, 3ULL},
+    {1321 /*zcd*/, 1, 4ULL},
+    {1329 /*zcf*/, 1, 5ULL},
+    {1339 /*zcmop*/, 1, 6ULL},
+    {1276 /*zawrs*/, 1, 7ULL},
+    {1546 /*zilsd*/, 1, 8ULL},
+    {1333 /*zclsd*/, 1, 9ULL},
+    {1345 /*zcmp*/, 1, 10ULL},
+    {1509 /*zifencei*/, 1, 11ULL},
+    {1603 /*zmmul*/, 1, 12ULL},
+    {2006 /*zibi*/, 1, 13ULL},
+    {353 /*supm*/, 1, 14ULL},
+    {1489 /*zicntr*/, 1, 15ULL},
+    {1540 /*zihpm*/, 1, 16ULL},
+    {1365 /*zfbfmin*/, 1, 17ULL},
+    {1659 /*zvfbfmin*/, 1, 18ULL},
+    {1668 /*zvfbfwma*/, 1, 19ULL},
+    {1412 /*zicbom*/, 1, 20ULL},
+    {1236 /*zaamo*/, 1, 21ULL},
+    {1261 /*zalrsc*/, 1, 22ULL},
+    {1242 /*zabha*/, 1, 23ULL},
+    {1254 /*zalasr*/, 1, 24ULL},
+    {1419 /*zicbop*/, 1, 25ULL},
+    {1481 /*zicfiss*/, 1, 27ULL},
+};
+
+#undef GET_RISCVExtensionBitmaskTable_IMPL
+#endif // GET_RISCVExtensionBitmaskTable_IMPL
+
+#ifdef GET_EXTENSION_STRTAB
+#undef GET_EXTENSION_STRTAB
+
+
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Woverlength-strings"
+#endif
+static constexpr char ExtensionStringsStorage[] =
+  "\0"
+  "a\0"
+  "b\0"
+  "c\0"
+  "d\0"
+  "e\0"
+  "f\0"
+  "h\0"
+  "i\0"
+  "m\0"
+  "q\0"
+  "sdext\0"
+  "sdtrig\0"
+  "sha\0"
+  "shcounterenw\0"
+  "shgatpa\0"
+  "shlcofideleg\0"
+  "shtvala\0"
+  "shvsatpa\0"
+  "shvstvala\0"
+  "shvstvecd\0"
+  "smaia\0"
+  "smcdeleg\0"
+  "smcntrpmf\0"
+  "smcsrind\0"
+  "smctr\0"
+  "smdbltrp\0"
+  "smepmp\0"
+  "smmpm\0"
+  "smnpm\0"
+  "smpmpdeleg\0"
+  "smrnmi\0"
+  "smstateen\0"
+  "ssaia\0"
+  "ssccfg\0"
+  "ssccptr\0"
+  "sscofpmf\0"
+  "sscounterenw\0"
+  "sscsrind\0"
+  "ssctr\0"
+  "ssdbltrp\0"
+  "ssnpm\0"
+  "sspm\0"
+  "sspmp\0"
+  "sspmpen\0"
+  "ssqosid\0"
+  "ssstateen\0"
+  "ssstrict\0"
+  "sstc\0"
+  "sstvala\0"
+  "sstvecd\0"
+  "ssu64xl\0"
+  "supm\0"
+  "svade\0"
+  "svadu\0"
+  "svbare\0"
+  "svinval\0"
+  "svnapot\0"
+  "svpbmt\0"
+  "svrsw60t59b\0"
+  "svvptc\0"
+  "v\0"
+  "xaifet\0"
+  "xandesbfhcvt\0"
+  "xandesperf\0"
+  "xandesvbfhcvt\0"
+  "xandesvdot\0"
+  "xandesvpackfph\0"
+  "xandesvsinth\0"
+  "xandesvsintload\0"
+  "xcheriot\0"
+  "xcvalu\0"
+  "xcvbi\0"
+  "xcvbitmanip\0"
+  "xcvelw\0"
+  "xcvmac\0"
+  "xcvmem\0"
+  "xcvsimd\0"
+  "xmipscbop\0"
+  "xmipscmov\0"
+  "xmipsexectl\0"
+  "xmipslsp\0"
+  "xqccmp\0"
+  "xqci\0"
+  "xqcia\0"
+  "xqciac\0"
+  "xqcibi\0"
+  "xqcibm\0"
+  "xqcicli\0"
+  "xqcicm\0"
+  "xqcics\0"
+  "xqcicsr\0"
+  "xqciint\0"
+  "xqciio\0"
+  "xqcilb\0"
+  "xqcili\0"
+  "xqcilia\0"
+  "xqcilo\0"
+  "xqcilsm\0"
+  "xqcisim\0"
+  "xqcisls\0"
+  "xqcisync\0"
+  "xsfcease\0"
+  "xsfmm128t\0"
+  "xsfmm16t\0"
+  "xsfmm32a\0"
+  "xsfmm32a16f\0"
+  "xsfmm32a32f\0"
+  "xsfmm32a8f\0"
+  "xsfmm32a8i\0"
+  "xsfmm32t\0"
+  "xsfmm64a64f\0"
+  "xsfmm64t\0"
+  "xsfmmbase\0"
+  "xsfvcp\0"
+  "xsfvfbfexp16e\0"
+  "xsfvfexp16e\0"
+  "xsfvfexp32e\0"
+  "xsfvfexpa\0"
+  "xsfvfexpa64e\0"
+  "xsfvfnrclipxfqf\0"
+  "xsfvfofp4min\0"
+  "xsfvfwmaccqqq\0"
+  "xsfvqmaccdod\0"
+  "xsfvqmaccqoq\0"
+  "xsifivecdiscarddlone\0"
+  "xsifivecflushdlone\0"
+  "xsmtvdot\0"
+  "xsmtvdotii\0"
+  "xtheadba\0"
+  "xtheadbb\0"
+  "xtheadbs\0"
+  "xtheadcmo\0"
+  "xtheadcondmov\0"
+  "xtheadfmemidx\0"
+  "xtheadmac\0"
+  "xtheadmemidx\0"
+  "xtheadmempair\0"
+  "xtheadsync\0"
+  "xtheadvdot\0"
+  "xwchc\0"
+  "za128rs\0"
+  "za64rs\0"
+  "zaamo\0"
+  "zabha\0"
+  "zacas\0"
+  "zalasr\0"
+  "zalrsc\0"
+  "zama16b\0"
+  "zawrs\0"
+  "zba\0"
+  "zbb\0"
+  "zbc\0"
+  "zbkb\0"
+  "zbkc\0"
+  "zbkx\0"
+  "zbs\0"
+  "zca\0"
+  "zcb\0"
+  "zcd\0"
+  "zce\0"
+  "zcf\0"
+  "zclsd\0"
+  "zcmop\0"
+  "zcmp\0"
+  "zcmt\0"
+  "zdinx\0"
+  "zfa\0"
+  "zfbfmin\0"
+  "zfh\0"
+  "zfhmin\0"
+  "zfinx\0"
+  "zhinx\0"
+  "zhinxmin\0"
+  "zic64b\0"
+  "zicbom\0"
+  "zicbop\0"
+  "zicboz\0"
+  "ziccamoa\0"
+  "ziccamoc\0"
+  "ziccid\0"
+  "ziccif\0"
+  "zicclsm\0"
+  "ziccrse\0"
+  "zicfiss\0"
+  "zicntr\0"
+  "zicond\0"
+  "zicsr\0"
+  "zifencei\0"
+  "zihintntl\0"
+  "zihintpause\0"
+  "zihpm\0"
+  "zilsd\0"
+  "zimop\0"
+  "zk\0"
+  "zkn\0"
+  "zknd\0"
+  "zkne\0"
+  "zknh\0"
+  "zkr\0"
+  "zks\0"
+  "zksed\0"
+  "zksh\0"
+  "zkt\0"
+  "zmmul\0"
+  "ztso\0"
+  "zvbb\0"
+  "zvbc\0"
+  "zve32f\0"
+  "zve32x\0"
+  "zve64d\0"
+  "zve64f\0"
+  "zve64x\0"
+  "zvfbfmin\0"
+  "zvfbfwma\0"
+  "zvfh\0"
+  "zvfhmin\0"
+  "zvkb\0"
+  "zvkg\0"
+  "zvkn\0"
+  "zvknc\0"
+  "zvkned\0"
+  "zvkng\0"
+  "zvknha\0"
+  "zvknhb\0"
+  "zvks\0"
+  "zvksc\0"
+  "zvksed\0"
+  "zvksg\0"
+  "zvksh\0"
+  "zvkt\0"
+  "zvl1024b\0"
+  "zvl128b\0"
+  "zvl16384b\0"
+  "zvl2048b\0"
+  "zvl256b\0"
+  "zvl32768b\0"
+  "zvl32b\0"
+  "zvl4096b\0"
+  "zvl512b\0"
+  "zvl64b\0"
+  "zvl65536b\0"
+  "zvl8192b\0"
+  "p\0"
+  "smcsps\0"
+  "smehv\0"
+  "smidctrl\0"
+  "smijt\0"
+  "smip\0"
+  "smnip\0"
+  "smpmpmt\0"
+  "sscsps\0"
+  "ssehv\0"
+  "ssidctrl\0"
+  "ssijt\0"
+  "ssip\0"
+  "ssnip\0"
+  "svukte\0"
+  "xqccmi\0"
+  "xqccmt\0"
+  "xsfmclic\0"
+  "xsfsclic\0"
+  "y\0"
+  "zibi\0"
+  "zicfilp\0"
+  "zilx\0"
+  "zvabd\0"
+  "zvbc32e\0"
+  "zvdot4a8i\0"
+  "zvfbdota32f\0"
+  "zvfbfa\0"
+  "zvfofp8min\0"
+  "zvfqwbdota8f\0"
+  "zvfqwdota8f\0"
+  "zvfwbdota16bf\0"
+  "zvfwdota16bf\0"
+  "zvkgs\0"
+  "zvqwbdota16i\0"
+  "zvqwbdota8i\0"
+  "zvqwdota16i\0"
+  "zvqwdota8i\0"
+  "zvvfmm\0"
+  "zvvmm\0"
+  "zvvmtls\0"
+  "zvvmttls\0"
+  "zvzip\0"
+  "zyhybrid\0"
+  ;
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
+
+static constexpr llvm::StringTable
+ExtensionStrings = ExtensionStringsStorage;
+
+
+#endif // GET_EXTENSION_STRTAB
 
 #ifdef GET_SUPPORTED_PROFILES
 #undef GET_SUPPORTED_PROFILES
@@ -642,90 +1035,6 @@ TUNE_PROC(ROCKET, "rocket")
 TUNE_PROC(SIFIVE_7, "sifive-7-series")
 
 #undef TUNE_PROC
-#ifdef GET_RISCVExtensionBitmaskTable_IMPL
-
-static const RISCVExtensionBitmask ExtensionBitmask[]={
-    {"a", 0, 0ULL},
-    {"b", 0, 1ULL},
-    {"c", 0, 2ULL},
-    {"d", 0, 3ULL},
-    {"e", 0, 4ULL},
-    {"f", 0, 5ULL},
-    {"h", 0, 7ULL},
-    {"i", 0, 8ULL},
-    {"m", 0, 12ULL},
-    {"q", 0, 16ULL},
-    {"v", 0, 21ULL},
-    {"zacas", 0, 26ULL},
-    {"zba", 0, 27ULL},
-    {"zbb", 0, 28ULL},
-    {"zbc", 0, 29ULL},
-    {"zbkb", 0, 30ULL},
-    {"zbkc", 0, 31ULL},
-    {"zbkx", 0, 32ULL},
-    {"zbs", 0, 33ULL},
-    {"zfa", 0, 34ULL},
-    {"zfh", 0, 35ULL},
-    {"zfhmin", 0, 36ULL},
-    {"zicboz", 0, 37ULL},
-    {"zicond", 0, 38ULL},
-    {"zihintntl", 0, 39ULL},
-    {"zihintpause", 0, 40ULL},
-    {"zknd", 0, 41ULL},
-    {"zkne", 0, 42ULL},
-    {"zknh", 0, 43ULL},
-    {"zksed", 0, 44ULL},
-    {"zksh", 0, 45ULL},
-    {"zkt", 0, 46ULL},
-    {"ztso", 0, 47ULL},
-    {"zvbb", 0, 48ULL},
-    {"zvbc", 0, 49ULL},
-    {"zvfh", 0, 50ULL},
-    {"zvfhmin", 0, 51ULL},
-    {"zvkb", 0, 52ULL},
-    {"zvkg", 0, 53ULL},
-    {"zvkned", 0, 54ULL},
-    {"zvknha", 0, 55ULL},
-    {"zvknhb", 0, 56ULL},
-    {"zvksed", 0, 57ULL},
-    {"zvksh", 0, 58ULL},
-    {"zvkt", 0, 59ULL},
-    {"zve32x", 0, 60ULL},
-    {"zve32f", 0, 61ULL},
-    {"zve64x", 0, 62ULL},
-    {"zve64f", 0, 63ULL},
-    {"zve64d", 1, 0ULL},
-    {"zimop", 1, 1ULL},
-    {"zca", 1, 2ULL},
-    {"zcb", 1, 3ULL},
-    {"zcd", 1, 4ULL},
-    {"zcf", 1, 5ULL},
-    {"zcmop", 1, 6ULL},
-    {"zawrs", 1, 7ULL},
-    {"zilsd", 1, 8ULL},
-    {"zclsd", 1, 9ULL},
-    {"zcmp", 1, 10ULL},
-    {"zifencei", 1, 11ULL},
-    {"zmmul", 1, 12ULL},
-    {"zibi", 1, 13ULL},
-    {"supm", 1, 14ULL},
-    {"zicntr", 1, 15ULL},
-    {"zihpm", 1, 16ULL},
-    {"zfbfmin", 1, 17ULL},
-    {"zvfbfmin", 1, 18ULL},
-    {"zvfbfwma", 1, 19ULL},
-    {"zicbom", 1, 20ULL},
-    {"zaamo", 1, 21ULL},
-    {"zalrsc", 1, 22ULL},
-    {"zabha", 1, 23ULL},
-    {"zalasr", 1, 24ULL},
-    {"zicbop", 1, 25ULL},
-    {"zicfiss", 1, 27ULL},
-};
-
-#undef GET_RISCVExtensionBitmaskTable_IMPL
-#endif // GET_RISCVExtensionBitmaskTable_IMPL
-
 #ifdef GET_TUNE_FEATURES
 #undef GET_TUNE_FEATURES
 

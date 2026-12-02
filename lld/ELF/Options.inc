@@ -471,6 +471,9 @@ static constexpr char OptionStrTableStorage[] =
   "[none,android,relr,android+relr]\0"
   "--package-metadata=\0"
   "Emit a percent-encoded string to the .note.package section\0"
+  "--pass-plugin-arg\0"
+  "Pass <arg> to the pass plugin named <plugin>\0"
+  "<plugin>,<arg>\0"
   "--pcrel-optimize\0"
   "(PowerPC64) Enable PC-relative optimizations (default)\0"
   "--pic-executable\0"
@@ -815,23 +818,24 @@ OptionStrTable = OptionStrTableStorage;
     {13812, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
     {14357, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
     {14427, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {16799, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {0, 16853, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {17946, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {18302, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {0, 0, 18429, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {18633, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {18854, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {19724, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {21509, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {22304, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
-    {23238, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {14602, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {16877, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {0, 16931, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {18024, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {18380, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {0, 0, 18507, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {18711, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {18932, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {19802, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {21587, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {22382, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
+    {23316, 0, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0},
   };
 
   static constexpr llvm::opt::OptTable::Info OptionInfoTable[] = {
     {6 /* <input> */, 0, 0, 0, 1, 0, llvm::opt::Option::InputClass},
     {14 /* <unknown> */, 0, 0, 0, 1, 0, llvm::opt::Option::UnknownClass},
-    {24 /* -( */, 27, 0, 293, 1, 1, llvm::opt::Option::FlagClass},
+    {24 /* -( */, 27, 0, 294, 1, 1, llvm::opt::Option::FlagClass},
     {51 /* -) */, 54, 0, 63, 1, 1, llvm::opt::Option::FlagClass},
     {76 /* --allow-multiple-definition */, 104, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {131 /* --allow-shlib-undefined */, 155, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
@@ -847,7 +851,7 @@ OptionStrTable = OptionStrTableStorage;
     {1309 /* --bp-compression-sort= */, 1332, 0, 0, 3, 6, llvm::opt::Option::JoinedClass},
     {1481 /* --bp-startup-sort= */, 1500, 0, 0, 4, 6, llvm::opt::Option::JoinedClass},
     {1593 /* --branch-to-branch */, 1612, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {1666 /* --Bshareable */, 1679, 0, 287, 1, 8, llvm::opt::Option::FlagClass},
+    {1666 /* --Bshareable */, 1679, 0, 288, 1, 8, llvm::opt::Option::FlagClass},
     {1698 /* --Bstatic */, 1708, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {1745 /* --Bsymbolic-functions */, 1767, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {1836 /* --Bsymbolic-non-weak-functions */, 1867, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
@@ -921,7 +925,7 @@ OptionStrTable = OptionStrTableStorage;
     {6463 /* -g */, 0, 0, 0, 1, 1, llvm::opt::Option::FlagClass},
     {6466 /* --hash-style */, 6479, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
     {6518 /* --help */, 6525, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {6543 /* -h */, 6546, 0, 289, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
+    {6543 /* -h */, 6546, 0, 290, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
     {6565 /* --icf=all */, 6575, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {6605 /* --icf=none */, 6616, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {6657 /* --icf=safe */, 6668, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
@@ -966,7 +970,7 @@ OptionStrTable = OptionStrTableStorage;
     {8866 /* --mips-got-size */, 8882, 0, 0, 8, 8, llvm::opt::Option::SeparateOrEqClass},
     {8933 /* --mllvm */, 8941, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
     {9001 /* --mmap-output-file */, 9020, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {9063 /* -M */, 9066, 0, 262, 1, 1, llvm::opt::Option::FlagClass},
+    {9063 /* -M */, 9066, 0, 263, 1, 1, llvm::opt::Option::FlagClass},
     {9088 /* -m */, 9091, 0, 0, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
     {9112 /* --nmagic */, 9121, 0, 0, 25, 8, llvm::opt::Option::FlagClass},
     {9188 /* --no-add-needed */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
@@ -1008,7 +1012,7 @@ OptionStrTable = OptionStrTableStorage;
     {11563 /* --no-optimize-bb-jumps */, 11586, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
     {11662 /* --no-pcrel-optimize */, 11682, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
     {11728 /* --no-pie */, 11737, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {11795 /* --no-power10-stubs */, 11814, 0, 256, 28, 6, llvm::opt::Option::FlagClass},
+    {11795 /* --no-power10-stubs */, 11814, 0, 257, 28, 6, llvm::opt::Option::FlagClass},
     {11847 /* --no-print-gc-sections */, 11870, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {11916 /* --no-print-icf-sections */, 11940, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
     {11988 /* --no-relax-gp */, 12002, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
@@ -1047,155 +1051,156 @@ OptionStrTable = OptionStrTableStorage;
     {14325 /* -o */, 14328, 0, 0, 31, 1, llvm::opt::Option::JoinedOrSeparateClass},
     {14364 /* --pack-dyn-relocs */, 14382, 0, 0, 32, 6, llvm::opt::Option::SeparateOrEqClass},
     {14460 /* --package-metadata= */, 14480, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {14539 /* --pcrel-optimize */, 14556, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {14611 /* --pic-executable */, 14628, 0, 222, 1, 8, llvm::opt::Option::FlagClass},
-    {14644 /* --pic-veneer */, 14657, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {14711 /* --pie */, 14717, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {14758 /* --plugin-opt=-fresolution= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {14785 /* --plugin-opt=-pass-through= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {14813 /* --plugin-opt=- */, 14828, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {14886 /* --plugin-opt=cs-profile-generate */, 14919, 0, 116, 1, 8, llvm::opt::Option::FlagClass},
-    {14955 /* --plugin-opt=cs-profile-path= */, 14985, 0, 115, 1, 8, llvm::opt::Option::JoinedClass},
-    {15017 /* --plugin-opt=debug-pass-manager */, 15049, 0, 117, 1, 8, llvm::opt::Option::FlagClass},
-    {15084 /* --plugin-opt=disable-verify */, 15112, 0, 47, 1, 8, llvm::opt::Option::FlagClass},
-    {15139 /* --plugin-opt=dwo_dir= */, 15161, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {15227 /* --plugin-opt=emit-asm */, 15249, 0, 118, 1, 8, llvm::opt::Option::FlagClass},
-    {15274 /* --plugin-opt=emit-llvm */, 15297, 0, 119, 1, 8, llvm::opt::Option::FlagClass},
-    {15323 /* --plugin-opt=jobs= */, 15342, 0, 316, 1, 8, llvm::opt::Option::JoinedClass},
-    {15368 /* --plugin-opt=lto-partitions= */, 15397, 0, 124, 1, 8, llvm::opt::Option::JoinedClass},
-    {15424 /* --plugin-opt=mcpu= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {15443 /* --plugin-opt=obj-path= */, 15466, 0, 122, 1, 8, llvm::opt::Option::JoinedClass},
-    {15492 /* --plugin-opt=opt-remarks-filename= */, 15527, 0, 205, 1, 8, llvm::opt::Option::JoinedClass},
-    {15560 /* --plugin-opt=opt-remarks-format= */, 15593, 0, 206, 1, 8, llvm::opt::Option::JoinedClass},
-    {15624 /* --plugin-opt=opt-remarks-hotness-threshold= */, 15668, 0, 207, 1, 8, llvm::opt::Option::JoinedClass},
-    {15710 /* --plugin-opt=opt-remarks-passes= */, 15743, 0, 208, 1, 8, llvm::opt::Option::JoinedClass},
-    {15774 /* --plugin-opt=opt-remarks-with-hotness */, 15812, 0, 209, 1, 8, llvm::opt::Option::FlagClass},
-    {15849 /* --plugin-opt=O */, 15864, 0, 123, 1, 8, llvm::opt::Option::JoinedClass},
-    {15882 /* --plugin-opt=sample-profile= */, 15911, 0, 126, 1, 8, llvm::opt::Option::JoinedClass},
-    {15942 /* --plugin-opt=save-temps */, 15966, 0, 283, 1, 8, llvm::opt::Option::FlagClass},
-    {15989 /* --plugin-opt=stats-file= */, 16014, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {16050 /* --plugin-opt=thinlto-emit-imports-files */, 16090, 0, 312, 1, 8, llvm::opt::Option::FlagClass},
-    {16129 /* --plugin-opt=thinlto-index-only= */, 16162, 0, 314, 1, 8, llvm::opt::Option::JoinedClass},
-    {16194 /* --plugin-opt=thinlto-index-only */, 16226, 0, 315, 1, 8, llvm::opt::Option::FlagClass},
-    {16257 /* --plugin-opt=thinlto-object-suffix-replace= */, 16301, 0, 317, 1, 8, llvm::opt::Option::JoinedClass},
-    {16344 /* --plugin-opt=thinlto-prefix-replace= */, 16381, 0, 318, 1, 8, llvm::opt::Option::JoinedClass},
-    {16417 /* --plugin-opt=thinlto */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {16438 /* --plugin-opt=time-trace= */, 16463, 0, 325, 1, 8, llvm::opt::Option::JoinedClass},
-    {16487 /* --plugin-opt= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {16501 /* --plugin */, 16510, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {16553 /* --pop-state */, 16565, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {16606 /* --power10-stubs= */, 16623, 0, 0, 33, 6, llvm::opt::Option::JoinedClass},
-    {16806 /* --power10-stubs */, 16822, 0, 256, 34, 6, llvm::opt::Option::FlagClass},
-    {16858 /* --print-archive-stats= */, 16881, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {17003 /* --print-gc-sections= */, 17024, 0, 0, 14, 6, llvm::opt::Option::JoinedClass},
-    {17063 /* --print-gc-sections */, 17083, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {17112 /* --print-icf-sections */, 17133, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {17164 /* --print-map */, 17176, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {17216 /* --print-memory-usage */, 17237, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {17264 /* --print-symbol-order */, 17285, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {17370 /* --push-state */, 17383, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {17450 /* -q */, 17453, 0, 60, 1, 1, llvm::opt::Option::FlagClass},
-    {17477 /* --randomize-section-padding= */, 17506, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {17603 /* --relax-gp */, 17614, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {17647 /* --relax */, 17655, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {17713 /* --relocatable */, 17727, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {17758 /* --remap-inputs-file= */, 17779, 0, 0, 14, 6, llvm::opt::Option::JoinedClass},
-    {17879 /* --remap-inputs */, 17894, 0, 0, 35, 6, llvm::opt::Option::SeparateOrEqClass},
-    {17968 /* --reproduce */, 17980, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {18043 /* --retain-symbols-file */, 18065, 0, 0, 14, 8, llvm::opt::Option::SeparateOrEqClass},
-    {18108 /* --rosegment */, 18120, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {18189 /* --rpath-link= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
-    {18203 /* --rpath-link */, 0, 0, 0, 1, 8, llvm::opt::Option::SeparateClass},
-    {18216 /* --rpath */, 18224, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {18255 /* --rsp-quoting */, 18269, 0, 0, 36, 6, llvm::opt::Option::SeparateOrEqClass},
-    {18318 /* -R */, 18321, 0, 278, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
-    {18339 /* -r */, 18342, 0, 270, 1, 1, llvm::opt::Option::FlagClass},
-    {18366 /* --save-temps= */, 18380, 0, 0, 37, 6, llvm::opt::Option::JoinedClass},
-    {18511 /* --save-temps */, 18524, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {18566 /* --script */, 18575, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {18594 /* --section-start */, 18610, 0, 0, 38, 8, llvm::opt::Option::SeparateOrEqClass},
-    {18643 /* --secure-plt */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {18656 /* --shared */, 18665, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {18687 /* --shuffle-sections */, 18706, 0, 0, 39, 6, llvm::opt::Option::SeparateOrEqClass},
-    {18876 /* --soname */, 18885, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {18899 /* --sort-common */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {18913 /* --sort-section */, 18928, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {18986 /* --split-stack-adjust-size */, 19012, 0, 0, 30, 8, llvm::opt::Option::SeparateOrEqClass},
-    {19106 /* --start-group */, 4603, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19120 /* --start-lib */, 19132, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19222 /* --static */, 3920, 0, 20, 1, 8, llvm::opt::Option::FlagClass},
-    {19231 /* --stats */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19239 /* --strip-all */, 19251, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19292 /* --strip-debug */, 19306, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19334 /* --symbol-ordering-file */, 19357, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {19437 /* --sysroot */, 19447, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {19467 /* -S */, 19470, 0, 298, 1, 1, llvm::opt::Option::FlagClass},
-    {19494 /* -s */, 19497, 0, 297, 1, 1, llvm::opt::Option::FlagClass},
-    {19519 /* --target1-abs */, 19533, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19582 /* --target1-rel */, 19596, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {19635 /* --target2 */, 19645, 0, 0, 40, 8, llvm::opt::Option::SeparateOrEqClass},
-    {19731 /* --Tbss */, 19738, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {19791 /* --Tdata */, 19799, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {19853 /* --thinlto-cache-dir= */, 19874, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {19919 /* --thinlto-cache-policy */, 19942, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {19979 /* --thinlto-distributor-arg */, 20005, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {20050 /* --thinlto-distributor= */, 20073, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20189 /* --thinlto-emit-imports-files */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {20218 /* --thinlto-emit-index-files */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {20245 /* --thinlto-index-only= */, 0, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20267 /* --thinlto-index-only */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {20288 /* --thinlto-jobs= */, 20304, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20350 /* --thinlto-object-suffix-replace= */, 0, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20383 /* --thinlto-prefix-replace= */, 0, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20409 /* --thinlto-remote-compiler-arg */, 20439, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {20527 /* --thinlto-remote-compiler-prepend-arg */, 20565, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {20661 /* --thinlto-remote-compiler= */, 20688, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20768 /* --thinlto-single-module= */, 20793, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {20864 /* --threads */, 20874, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {20974 /* --time-trace-granularity */, 20999, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
-    {21066 /* --time-trace= */, 21080, 0, 0, 14, 6, llvm::opt::Option::JoinedClass},
-    {21108 /* --time-trace */, 21121, 0, 325, 1, 6, llvm::opt::Option::FlagClass},
-    {21162 /* --toc-optimize */, 21177, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {21232 /* --trace-symbol */, 21247, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {21275 /* --trace */, 21283, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {21318 /* -Ttext-segment= */, 0, 0, 331, 1, 3, llvm::opt::Option::JoinedClass},
-    {21334 /* -Ttext-segment */, 0, 0, 0, 1, 3, llvm::opt::Option::SeparateClass},
-    {21349 /* --Ttext */, 21357, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {21411 /* -T */, 21414, 0, 284, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
-    {21433 /* -t */, 21436, 0, 329, 1, 1, llvm::opt::Option::FlagClass},
-    {21454 /* --undefined-glob */, 21471, 0, 0, 41, 6, llvm::opt::Option::SeparateOrEqClass},
-    {21519 /* --undefined-version */, 21539, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {21600 /* --undefined */, 21471, 0, 0, 18, 8, llvm::opt::Option::SeparateOrEqClass},
-    {21612 /* --unique */, 21621, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {21686 /* --unresolved-symbols */, 21707, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {21750 /* --use-android-relr-tags */, 21774, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {21850 /* -u */, 21853, 0, 337, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
-    {21875 /* --verbose-bp-section-orderer */, 21904, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {21947 /* --verbose */, 21957, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {21970 /* --version-script */, 21987, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
-    {22009 /* --version */, 22019, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22055 /* --vs-diagnostics */, 22072, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {22123 /* -V */, 22126, 0, 348, 1, 1, llvm::opt::Option::FlagClass},
-    {22139 /* -v */, 22142, 0, 0, 1, 1, llvm::opt::Option::FlagClass},
-    {22169 /* --warn-backrefs-exclude */, 22193, 0, 0, 42, 6, llvm::opt::Option::SeparateOrEqClass},
-    {22311 /* --warn-backrefs */, 22327, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {22392 /* --warn-common */, 22406, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22442 /* --warn-execstack */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22459 /* --warn-ifunc-textrel */, 22480, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {22533 /* --warn-once */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22545 /* --warn-shared-textrel */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22567 /* --warn-symbol-ordering */, 22590, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {22650 /* --warn-unresolved-symbols */, 22676, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22714 /* --whole-archive */, 22730, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
-    {22776 /* --why-extract= */, 22791, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
-    {22847 /* --why-live */, 22858, 0, 0, 42, 6, llvm::opt::Option::SeparateOrEqClass},
-    {22949 /* --wrap */, 22956, 0, 0, 18, 8, llvm::opt::Option::SeparateOrEqClass},
-    {23039 /* -w */, 23042, 0, 195, 1, 1, llvm::opt::Option::FlagClass},
-    {23066 /* --xosegment */, 23078, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
-    {23125 /* -X */, 23128, 0, 49, 1, 1, llvm::opt::Option::FlagClass},
-    {23155 /* -x */, 23158, 0, 48, 1, 1, llvm::opt::Option::FlagClass},
-    {23182 /* -y */, 23185, 0, 328, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
-    {23210 /* -z */, 23213, 0, 0, 43, 1, llvm::opt::Option::JoinedOrSeparateClass},
+    {14539 /* --pass-plugin-arg */, 14557, 0, 0, 33, 6, llvm::opt::Option::SeparateOrEqClass},
+    {14617 /* --pcrel-optimize */, 14634, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {14689 /* --pic-executable */, 14706, 0, 223, 1, 8, llvm::opt::Option::FlagClass},
+    {14722 /* --pic-veneer */, 14735, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {14789 /* --pie */, 14795, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {14836 /* --plugin-opt=-fresolution= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {14863 /* --plugin-opt=-pass-through= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {14891 /* --plugin-opt=- */, 14906, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {14964 /* --plugin-opt=cs-profile-generate */, 14997, 0, 116, 1, 8, llvm::opt::Option::FlagClass},
+    {15033 /* --plugin-opt=cs-profile-path= */, 15063, 0, 115, 1, 8, llvm::opt::Option::JoinedClass},
+    {15095 /* --plugin-opt=debug-pass-manager */, 15127, 0, 117, 1, 8, llvm::opt::Option::FlagClass},
+    {15162 /* --plugin-opt=disable-verify */, 15190, 0, 47, 1, 8, llvm::opt::Option::FlagClass},
+    {15217 /* --plugin-opt=dwo_dir= */, 15239, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {15305 /* --plugin-opt=emit-asm */, 15327, 0, 118, 1, 8, llvm::opt::Option::FlagClass},
+    {15352 /* --plugin-opt=emit-llvm */, 15375, 0, 119, 1, 8, llvm::opt::Option::FlagClass},
+    {15401 /* --plugin-opt=jobs= */, 15420, 0, 317, 1, 8, llvm::opt::Option::JoinedClass},
+    {15446 /* --plugin-opt=lto-partitions= */, 15475, 0, 124, 1, 8, llvm::opt::Option::JoinedClass},
+    {15502 /* --plugin-opt=mcpu= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {15521 /* --plugin-opt=obj-path= */, 15544, 0, 122, 1, 8, llvm::opt::Option::JoinedClass},
+    {15570 /* --plugin-opt=opt-remarks-filename= */, 15605, 0, 205, 1, 8, llvm::opt::Option::JoinedClass},
+    {15638 /* --plugin-opt=opt-remarks-format= */, 15671, 0, 206, 1, 8, llvm::opt::Option::JoinedClass},
+    {15702 /* --plugin-opt=opt-remarks-hotness-threshold= */, 15746, 0, 207, 1, 8, llvm::opt::Option::JoinedClass},
+    {15788 /* --plugin-opt=opt-remarks-passes= */, 15821, 0, 208, 1, 8, llvm::opt::Option::JoinedClass},
+    {15852 /* --plugin-opt=opt-remarks-with-hotness */, 15890, 0, 209, 1, 8, llvm::opt::Option::FlagClass},
+    {15927 /* --plugin-opt=O */, 15942, 0, 123, 1, 8, llvm::opt::Option::JoinedClass},
+    {15960 /* --plugin-opt=sample-profile= */, 15989, 0, 126, 1, 8, llvm::opt::Option::JoinedClass},
+    {16020 /* --plugin-opt=save-temps */, 16044, 0, 284, 1, 8, llvm::opt::Option::FlagClass},
+    {16067 /* --plugin-opt=stats-file= */, 16092, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {16128 /* --plugin-opt=thinlto-emit-imports-files */, 16168, 0, 313, 1, 8, llvm::opt::Option::FlagClass},
+    {16207 /* --plugin-opt=thinlto-index-only= */, 16240, 0, 315, 1, 8, llvm::opt::Option::JoinedClass},
+    {16272 /* --plugin-opt=thinlto-index-only */, 16304, 0, 316, 1, 8, llvm::opt::Option::FlagClass},
+    {16335 /* --plugin-opt=thinlto-object-suffix-replace= */, 16379, 0, 318, 1, 8, llvm::opt::Option::JoinedClass},
+    {16422 /* --plugin-opt=thinlto-prefix-replace= */, 16459, 0, 319, 1, 8, llvm::opt::Option::JoinedClass},
+    {16495 /* --plugin-opt=thinlto */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {16516 /* --plugin-opt=time-trace= */, 16541, 0, 326, 1, 8, llvm::opt::Option::JoinedClass},
+    {16565 /* --plugin-opt= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {16579 /* --plugin */, 16588, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {16631 /* --pop-state */, 16643, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {16684 /* --power10-stubs= */, 16701, 0, 0, 34, 6, llvm::opt::Option::JoinedClass},
+    {16884 /* --power10-stubs */, 16900, 0, 257, 35, 6, llvm::opt::Option::FlagClass},
+    {16936 /* --print-archive-stats= */, 16959, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {17081 /* --print-gc-sections= */, 17102, 0, 0, 14, 6, llvm::opt::Option::JoinedClass},
+    {17141 /* --print-gc-sections */, 17161, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {17190 /* --print-icf-sections */, 17211, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {17242 /* --print-map */, 17254, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {17294 /* --print-memory-usage */, 17315, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {17342 /* --print-symbol-order */, 17363, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {17448 /* --push-state */, 17461, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {17528 /* -q */, 17531, 0, 60, 1, 1, llvm::opt::Option::FlagClass},
+    {17555 /* --randomize-section-padding= */, 17584, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {17681 /* --relax-gp */, 17692, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {17725 /* --relax */, 17733, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {17791 /* --relocatable */, 17805, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {17836 /* --remap-inputs-file= */, 17857, 0, 0, 14, 6, llvm::opt::Option::JoinedClass},
+    {17957 /* --remap-inputs */, 17972, 0, 0, 36, 6, llvm::opt::Option::SeparateOrEqClass},
+    {18046 /* --reproduce */, 18058, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {18121 /* --retain-symbols-file */, 18143, 0, 0, 14, 8, llvm::opt::Option::SeparateOrEqClass},
+    {18186 /* --rosegment */, 18198, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {18267 /* --rpath-link= */, 0, 0, 0, 1, 8, llvm::opt::Option::JoinedClass},
+    {18281 /* --rpath-link */, 0, 0, 0, 1, 8, llvm::opt::Option::SeparateClass},
+    {18294 /* --rpath */, 18302, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {18333 /* --rsp-quoting */, 18347, 0, 0, 37, 6, llvm::opt::Option::SeparateOrEqClass},
+    {18396 /* -R */, 18399, 0, 279, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
+    {18417 /* -r */, 18420, 0, 271, 1, 1, llvm::opt::Option::FlagClass},
+    {18444 /* --save-temps= */, 18458, 0, 0, 38, 6, llvm::opt::Option::JoinedClass},
+    {18589 /* --save-temps */, 18602, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {18644 /* --script */, 18653, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {18672 /* --section-start */, 18688, 0, 0, 39, 8, llvm::opt::Option::SeparateOrEqClass},
+    {18721 /* --secure-plt */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {18734 /* --shared */, 18743, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {18765 /* --shuffle-sections */, 18784, 0, 0, 40, 6, llvm::opt::Option::SeparateOrEqClass},
+    {18954 /* --soname */, 18963, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {18977 /* --sort-common */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {18991 /* --sort-section */, 19006, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {19064 /* --split-stack-adjust-size */, 19090, 0, 0, 30, 8, llvm::opt::Option::SeparateOrEqClass},
+    {19184 /* --start-group */, 4603, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19198 /* --start-lib */, 19210, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19300 /* --static */, 3920, 0, 20, 1, 8, llvm::opt::Option::FlagClass},
+    {19309 /* --stats */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19317 /* --strip-all */, 19329, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19370 /* --strip-debug */, 19384, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19412 /* --symbol-ordering-file */, 19435, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {19515 /* --sysroot */, 19525, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {19545 /* -S */, 19548, 0, 299, 1, 1, llvm::opt::Option::FlagClass},
+    {19572 /* -s */, 19575, 0, 298, 1, 1, llvm::opt::Option::FlagClass},
+    {19597 /* --target1-abs */, 19611, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19660 /* --target1-rel */, 19674, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {19713 /* --target2 */, 19723, 0, 0, 41, 8, llvm::opt::Option::SeparateOrEqClass},
+    {19809 /* --Tbss */, 19816, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {19869 /* --Tdata */, 19877, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {19931 /* --thinlto-cache-dir= */, 19952, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {19997 /* --thinlto-cache-policy */, 20020, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {20057 /* --thinlto-distributor-arg */, 20083, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {20128 /* --thinlto-distributor= */, 20151, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20267 /* --thinlto-emit-imports-files */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {20296 /* --thinlto-emit-index-files */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {20323 /* --thinlto-index-only= */, 0, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20345 /* --thinlto-index-only */, 0, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {20366 /* --thinlto-jobs= */, 20382, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20428 /* --thinlto-object-suffix-replace= */, 0, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20461 /* --thinlto-prefix-replace= */, 0, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20487 /* --thinlto-remote-compiler-arg */, 20517, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {20605 /* --thinlto-remote-compiler-prepend-arg */, 20643, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {20739 /* --thinlto-remote-compiler= */, 20766, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20846 /* --thinlto-single-module= */, 20871, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {20942 /* --threads */, 20952, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {21052 /* --time-trace-granularity */, 21077, 0, 0, 1, 6, llvm::opt::Option::SeparateOrEqClass},
+    {21144 /* --time-trace= */, 21158, 0, 0, 14, 6, llvm::opt::Option::JoinedClass},
+    {21186 /* --time-trace */, 21199, 0, 326, 1, 6, llvm::opt::Option::FlagClass},
+    {21240 /* --toc-optimize */, 21255, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {21310 /* --trace-symbol */, 21325, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {21353 /* --trace */, 21361, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {21396 /* -Ttext-segment= */, 0, 0, 332, 1, 3, llvm::opt::Option::JoinedClass},
+    {21412 /* -Ttext-segment */, 0, 0, 0, 1, 3, llvm::opt::Option::SeparateClass},
+    {21427 /* --Ttext */, 21435, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {21489 /* -T */, 21492, 0, 285, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
+    {21511 /* -t */, 21514, 0, 330, 1, 1, llvm::opt::Option::FlagClass},
+    {21532 /* --undefined-glob */, 21549, 0, 0, 42, 6, llvm::opt::Option::SeparateOrEqClass},
+    {21597 /* --undefined-version */, 21617, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {21678 /* --undefined */, 21549, 0, 0, 18, 8, llvm::opt::Option::SeparateOrEqClass},
+    {21690 /* --unique */, 21699, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {21764 /* --unresolved-symbols */, 21785, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {21828 /* --use-android-relr-tags */, 21852, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {21928 /* -u */, 21931, 0, 338, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
+    {21953 /* --verbose-bp-section-orderer */, 21982, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {22025 /* --verbose */, 22035, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22048 /* --version-script */, 22065, 0, 0, 1, 8, llvm::opt::Option::SeparateOrEqClass},
+    {22087 /* --version */, 22097, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22133 /* --vs-diagnostics */, 22150, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {22201 /* -V */, 22204, 0, 349, 1, 1, llvm::opt::Option::FlagClass},
+    {22217 /* -v */, 22220, 0, 0, 1, 1, llvm::opt::Option::FlagClass},
+    {22247 /* --warn-backrefs-exclude */, 22271, 0, 0, 43, 6, llvm::opt::Option::SeparateOrEqClass},
+    {22389 /* --warn-backrefs */, 22405, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {22470 /* --warn-common */, 22484, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22520 /* --warn-execstack */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22537 /* --warn-ifunc-textrel */, 22558, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {22611 /* --warn-once */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22623 /* --warn-shared-textrel */, 0, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22645 /* --warn-symbol-ordering */, 22668, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {22728 /* --warn-unresolved-symbols */, 22754, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22792 /* --whole-archive */, 22808, 0, 0, 1, 8, llvm::opt::Option::FlagClass},
+    {22854 /* --why-extract= */, 22869, 0, 0, 1, 6, llvm::opt::Option::JoinedClass},
+    {22925 /* --why-live */, 22936, 0, 0, 43, 6, llvm::opt::Option::SeparateOrEqClass},
+    {23027 /* --wrap */, 23034, 0, 0, 18, 8, llvm::opt::Option::SeparateOrEqClass},
+    {23117 /* -w */, 23120, 0, 195, 1, 1, llvm::opt::Option::FlagClass},
+    {23144 /* --xosegment */, 23156, 0, 0, 1, 6, llvm::opt::Option::FlagClass},
+    {23203 /* -X */, 23206, 0, 49, 1, 1, llvm::opt::Option::FlagClass},
+    {23233 /* -x */, 23236, 0, 48, 1, 1, llvm::opt::Option::FlagClass},
+    {23260 /* -y */, 23263, 0, 329, 1, 1, llvm::opt::Option::JoinedOrSeparateClass},
+    {23288 /* -z */, 23291, 0, 0, 44, 1, llvm::opt::Option::JoinedOrSeparateClass},
   };
 
   return {OptionStrTable, OptionPrefixesTable,
@@ -1441,155 +1446,156 @@ OPTION(1, 14296 /* -O */, O, JoinedOrSeparate, INVALID, INVALID, 0, 0, static_ca
 OPTION(1, 14325 /* -o */, o, JoinedOrSeparate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14328, 0, 14357, 0, 0)
 OPTION(6, 14364 /* --pack-dyn-relocs */, pack_dyn_relocs, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14382, 0, 14427, 0, 0)
 OPTION(6, 14460 /* --package-metadata= */, package_metadata, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14480, 0, 0, 0, 0)
-OPTION(6, 14539 /* --pcrel-optimize */, pcrel_optimize, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14556, 0, 0, 0, 0)
-OPTION(8, 14611 /* --pic-executable */, anonymous_29, Flag, INVALID, pie, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14628, 0, 0, 0, 0)
-OPTION(8, 14644 /* --pic-veneer */, pic_veneer, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14657, 0, 0, 0, 0)
-OPTION(8, 14711 /* --pie */, pie, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14717, 0, 0, 0, 0)
-OPTION(8, 14758 /* --plugin-opt=-fresolution= */, anonymous_66, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 14785 /* --plugin-opt=-pass-through= */, anonymous_67, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 14813 /* --plugin-opt=- */, plugin_opt_eq_minus, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14828, 0, 0, 0, 0)
-OPTION(8, 14886 /* --plugin-opt=cs-profile-generate */, anonymous_49, Flag, INVALID, lto_cs_profile_generate, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14919, 0, 0, 0, 0)
-OPTION(8, 14955 /* --plugin-opt=cs-profile-path= */, anonymous_50, Joined, INVALID, lto_cs_profile_file, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14985, 0, 0, 0, 0)
-OPTION(8, 15017 /* --plugin-opt=debug-pass-manager */, anonymous_45, Flag, INVALID, lto_debug_pass_manager, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15049, 0, 0, 0, 0)
-OPTION(8, 15084 /* --plugin-opt=disable-verify */, anonymous_46, Flag, INVALID, disable_verify, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15112, 0, 0, 0, 0)
-OPTION(8, 15139 /* --plugin-opt=dwo_dir= */, plugin_opt_dwo_dir_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15161, 0, 0, 0, 0)
-OPTION(8, 15227 /* --plugin-opt=emit-asm */, plugin_opt_emit_asm, Flag, INVALID, lto_emit_asm, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15249, 0, 0, 0, 0)
-OPTION(8, 15274 /* --plugin-opt=emit-llvm */, plugin_opt_emit_llvm, Flag, INVALID, lto_emit_llvm, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15297, 0, 0, 0, 0)
-OPTION(8, 15323 /* --plugin-opt=jobs= */, anonymous_47, Joined, INVALID, thinlto_jobs_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15342, 0, 0, 0, 0)
-OPTION(8, 15368 /* --plugin-opt=lto-partitions= */, anonymous_48, Joined, INVALID, lto_partitions, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15397, 0, 0, 0, 0)
-OPTION(8, 15424 /* --plugin-opt=mcpu= */, plugin_opt_mcpu_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 15443 /* --plugin-opt=obj-path= */, anonymous_51, Joined, INVALID, lto_obj_path_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15466, 0, 0, 0, 0)
-OPTION(8, 15492 /* --plugin-opt=opt-remarks-filename= */, anonymous_52, Joined, INVALID, opt_remarks_filename, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15527, 0, 0, 0, 0)
-OPTION(8, 15560 /* --plugin-opt=opt-remarks-format= */, anonymous_54, Joined, INVALID, opt_remarks_format, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15593, 0, 0, 0, 0)
-OPTION(8, 15624 /* --plugin-opt=opt-remarks-hotness-threshold= */, anonymous_56, Joined, INVALID, opt_remarks_hotness_threshold, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15668, 0, 0, 0, 0)
-OPTION(8, 15710 /* --plugin-opt=opt-remarks-passes= */, anonymous_53, Joined, INVALID, opt_remarks_passes, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15743, 0, 0, 0, 0)
-OPTION(8, 15774 /* --plugin-opt=opt-remarks-with-hotness */, anonymous_55, Flag, INVALID, opt_remarks_with_hotness, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15812, 0, 0, 0, 0)
-OPTION(8, 15849 /* --plugin-opt=O */, anonymous_44, Joined, INVALID, lto_O, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15864, 0, 0, 0, 0)
-OPTION(8, 15882 /* --plugin-opt=sample-profile= */, anonymous_57, Joined, INVALID, lto_sample_profile, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15911, 0, 0, 0, 0)
-OPTION(8, 15942 /* --plugin-opt=save-temps */, anonymous_58, Flag, INVALID, save_temps, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15966, 0, 0, 0, 0)
-OPTION(8, 15989 /* --plugin-opt=stats-file= */, plugin_opt_stats_file, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16014, 0, 0, 0, 0)
-OPTION(8, 16050 /* --plugin-opt=thinlto-emit-imports-files */, anonymous_60, Flag, INVALID, thinlto_emit_imports_files, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16090, 0, 0, 0, 0)
-OPTION(8, 16129 /* --plugin-opt=thinlto-index-only= */, anonymous_62, Joined, INVALID, thinlto_index_only_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16162, 0, 0, 0, 0)
-OPTION(8, 16194 /* --plugin-opt=thinlto-index-only */, anonymous_61, Flag, INVALID, thinlto_index_only, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16226, 0, 0, 0, 0)
-OPTION(8, 16257 /* --plugin-opt=thinlto-object-suffix-replace= */, anonymous_63, Joined, INVALID, thinlto_object_suffix_replace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16301, 0, 0, 0, 0)
-OPTION(8, 16344 /* --plugin-opt=thinlto-prefix-replace= */, anonymous_64, Joined, INVALID, thinlto_prefix_replace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16381, 0, 0, 0, 0)
-OPTION(8, 16417 /* --plugin-opt=thinlto */, anonymous_65, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 16438 /* --plugin-opt=time-trace= */, anonymous_59, Joined, INVALID, time_trace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16463, 0, 0, 0, 0)
-OPTION(8, 16487 /* --plugin-opt= */, plugin_opt_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 16501 /* --plugin */, plugin, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16510, 0, 0, 0, 0)
-OPTION(8, 16553 /* --pop-state */, pop_state, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16565, 0, 0, 0, 0)
-OPTION(6, 16606 /* --power10-stubs= */, power10_stubs_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16623, 0, 16799, 0, 0)
-OPTION(6, 16806 /* --power10-stubs */, power10_stubs, Flag, INVALID, power10_stubs_eq, 16853, 0, static_cast<unsigned>(DefaultVis), 0, 16822, 0, 0, 0, 0)
-OPTION(8, 16858 /* --print-archive-stats= */, print_archive_stats, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16881, 0, 0, 0, 0)
-OPTION(6, 17003 /* --print-gc-sections= */, print_gc_sections_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17024, 0, 3621, 0, 0)
-OPTION(8, 17063 /* --print-gc-sections */, print_gc_sections, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17083, 0, 0, 0, 0)
-OPTION(8, 17112 /* --print-icf-sections */, print_icf_sections, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17133, 0, 0, 0, 0)
-OPTION(8, 17164 /* --print-map */, print_map, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17176, 0, 0, 0, 0)
-OPTION(8, 17216 /* --print-memory-usage */, print_memory_usage, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17237, 0, 0, 0, 0)
-OPTION(8, 17264 /* --print-symbol-order */, print_symbol_order, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17285, 0, 0, 0, 0)
-OPTION(8, 17370 /* --push-state */, push_state, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17383, 0, 0, 0, 0)
-OPTION(1, 17450 /* -q */, anonymous_15, Flag, INVALID, emit_relocs, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17453, 0, 0, 0, 0)
-OPTION(6, 17477 /* --randomize-section-padding= */, randomize_section_padding, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17506, 0, 0, 0, 0)
-OPTION(6, 17603 /* --relax-gp */, relax_gp, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17614, 0, 0, 0, 0)
-OPTION(6, 17647 /* --relax */, relax, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17655, 0, 0, 0, 0)
-OPTION(8, 17713 /* --relocatable */, relocatable, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17727, 0, 0, 0, 0)
-OPTION(6, 17758 /* --remap-inputs-file= */, remap_inputs_file, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17779, 0, 3621, 0, 0)
-OPTION(6, 17879 /* --remap-inputs */, remap_inputs, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17894, 0, 17946, 0, 0)
-OPTION(6, 17968 /* --reproduce */, reproduce, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17980, 0, 0, 0, 0)
-OPTION(8, 18043 /* --retain-symbols-file */, retain_symbols_file, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18065, 0, 3621, 0, 0)
-OPTION(6, 18108 /* --rosegment */, rosegment, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18120, 0, 0, 0, 0)
-OPTION(8, 18189 /* --rpath-link= */, anonymous_76, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 18203 /* --rpath-link */, anonymous_75, Separate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 18216 /* --rpath */, rpath, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18224, 0, 0, 0, 0)
-OPTION(6, 18255 /* --rsp-quoting */, rsp_quoting, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18269, 0, 18302, 0, 0)
-OPTION(1, 18318 /* -R */, anonymous_32, JoinedOrSeparate, INVALID, rpath, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18321, 0, 0, 0, 0)
-OPTION(1, 18339 /* -r */, anonymous_31, Flag, INVALID, relocatable, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18342, 0, 0, 0, 0)
-OPTION(6, 18366 /* --save-temps= */, save_temps_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18380, 0, 0, 18429, 0)
-OPTION(8, 18511 /* --save-temps */, save_temps, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18524, 0, 0, 0, 0)
-OPTION(8, 18566 /* --script */, script, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18575, 0, 0, 0, 0)
-OPTION(8, 18594 /* --section-start */, section_start, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18610, 0, 18633, 0, 0)
-OPTION(8, 18643 /* --secure-plt */, anonymous_77, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 18656 /* --shared */, shared, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18665, 0, 0, 0, 0)
-OPTION(6, 18687 /* --shuffle-sections */, shuffle_sections, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18706, 0, 18854, 0, 0)
-OPTION(8, 18876 /* --soname */, soname, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18885, 0, 0, 0, 0)
-OPTION(8, 18899 /* --sort-common */, anonymous_78, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 18913 /* --sort-section */, sort_section, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18928, 0, 0, 0, 0)
-OPTION(8, 18986 /* --split-stack-adjust-size */, split_stack_adjust_size, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19012, 0, 13812, 0, 0)
-OPTION(8, 19106 /* --start-group */, start_group, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 4603, 0, 0, 0, 0)
-OPTION(8, 19120 /* --start-lib */, start_lib, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19132, 0, 0, 0, 0)
-OPTION(8, 19222 /* --static */, anonymous_12, Flag, INVALID, Bstatic, 0, 0, static_cast<unsigned>(DefaultVis), 0, 3920, 0, 0, 0, 0)
-OPTION(8, 19231 /* --stats */, anonymous_79, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 19239 /* --strip-all */, strip_all, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19251, 0, 0, 0, 0)
-OPTION(8, 19292 /* --strip-debug */, strip_debug, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19306, 0, 0, 0, 0)
-OPTION(6, 19334 /* --symbol-ordering-file */, symbol_ordering_file, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19357, 0, 0, 0, 0)
-OPTION(8, 19437 /* --sysroot */, sysroot, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19447, 0, 0, 0, 0)
-OPTION(1, 19467 /* -S */, anonymous_38, Flag, INVALID, strip_debug, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19470, 0, 0, 0, 0)
-OPTION(1, 19494 /* -s */, anonymous_37, Flag, INVALID, strip_all, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19497, 0, 0, 0, 0)
-OPTION(8, 19519 /* --target1-abs */, target1_abs, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19533, 0, 0, 0, 0)
-OPTION(8, 19582 /* --target1-rel */, target1_rel, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19596, 0, 0, 0, 0)
-OPTION(8, 19635 /* --target2 */, target2, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19645, 0, 19724, 0, 0)
-OPTION(8, 19731 /* --Tbss */, Tbss, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19738, 0, 0, 0, 0)
-OPTION(8, 19791 /* --Tdata */, Tdata, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19799, 0, 0, 0, 0)
-OPTION(6, 19853 /* --thinlto-cache-dir= */, thinlto_cache_dir, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19874, 0, 0, 0, 0)
-OPTION(6, 19919 /* --thinlto-cache-policy */, thinlto_cache_policy, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19942, 0, 0, 0, 0)
-OPTION(6, 19979 /* --thinlto-distributor-arg */, thinlto_distributor_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20005, 0, 0, 0, 0)
-OPTION(6, 20050 /* --thinlto-distributor= */, thinlto_distributor_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20073, 0, 0, 0, 0)
-OPTION(6, 20189 /* --thinlto-emit-imports-files */, thinlto_emit_imports_files, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 20218 /* --thinlto-emit-index-files */, thinlto_emit_index_files, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 20245 /* --thinlto-index-only= */, thinlto_index_only_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 20267 /* --thinlto-index-only */, thinlto_index_only, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 20288 /* --thinlto-jobs= */, thinlto_jobs_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20304, 0, 0, 0, 0)
-OPTION(6, 20350 /* --thinlto-object-suffix-replace= */, thinlto_object_suffix_replace_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 20383 /* --thinlto-prefix-replace= */, thinlto_prefix_replace_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 20409 /* --thinlto-remote-compiler-arg */, thinlto_remote_compiler_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20439, 0, 0, 0, 0)
-OPTION(6, 20527 /* --thinlto-remote-compiler-prepend-arg */, thinlto_remote_compiler_prepend_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20565, 0, 0, 0, 0)
-OPTION(6, 20661 /* --thinlto-remote-compiler= */, thinlto_remote_compiler_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20688, 0, 0, 0, 0)
-OPTION(6, 20768 /* --thinlto-single-module= */, thinlto_single_module_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20793, 0, 0, 0, 0)
-OPTION(6, 20864 /* --threads */, threads, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20874, 0, 0, 0, 0)
-OPTION(6, 20974 /* --time-trace-granularity */, time_trace_granularity, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20999, 0, 0, 0, 0)
-OPTION(6, 21066 /* --time-trace= */, time_trace_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21080, 0, 3621, 0, 0)
-OPTION(6, 21108 /* --time-trace */, anonymous_5, Flag, INVALID, time_trace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21121, 0, 0, 0, 0)
-OPTION(6, 21162 /* --toc-optimize */, toc_optimize, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21177, 0, 0, 0, 0)
-OPTION(8, 21232 /* --trace-symbol */, trace_symbol, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21247, 0, 0, 0, 0)
-OPTION(8, 21275 /* --trace */, trace, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21283, 0, 0, 0, 0)
-OPTION(3, 21318 /* -Ttext-segment= */, anonymous_40, Joined, INVALID, Ttext_segment, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(3, 21334 /* -Ttext-segment */, Ttext_segment, Separate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 21349 /* --Ttext */, Ttext, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21357, 0, 0, 0, 0)
-OPTION(1, 21411 /* -T */, anonymous_33, JoinedOrSeparate, INVALID, script, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21414, 0, 0, 0, 0)
-OPTION(1, 21433 /* -t */, anonymous_39, Flag, INVALID, trace, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21436, 0, 0, 0, 0)
-OPTION(6, 21454 /* --undefined-glob */, undefined_glob, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21471, 0, 21509, 0, 0)
-OPTION(8, 21519 /* --undefined-version */, undefined_version, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21539, 0, 0, 0, 0)
-OPTION(8, 21600 /* --undefined */, undefined, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21471, 0, 5839, 0, 0)
-OPTION(8, 21612 /* --unique */, unique, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21621, 0, 0, 0, 0)
-OPTION(8, 21686 /* --unresolved-symbols */, unresolved_symbols, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21707, 0, 0, 0, 0)
-OPTION(6, 21750 /* --use-android-relr-tags */, use_android_relr_tags, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21774, 0, 0, 0, 0)
-OPTION(1, 21850 /* -u */, anonymous_42, JoinedOrSeparate, INVALID, undefined, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21853, 0, 0, 0, 0)
-OPTION(6, 21875 /* --verbose-bp-section-orderer */, verbose_bp_section_orderer, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21904, 0, 0, 0, 0)
-OPTION(8, 21947 /* --verbose */, verbose, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21957, 0, 0, 0, 0)
-OPTION(8, 21970 /* --version-script */, version_script, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21987, 0, 0, 0, 0)
-OPTION(8, 22009 /* --version */, version, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22019, 0, 0, 0, 0)
-OPTION(6, 22055 /* --vs-diagnostics */, visual_studio_diagnostics_format, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22072, 0, 0, 0, 0)
-OPTION(1, 22123 /* -V */, anonymous_43, Flag, INVALID, v, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22126, 0, 0, 0, 0)
-OPTION(1, 22139 /* -v */, v, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22142, 0, 0, 0, 0)
-OPTION(6, 22169 /* --warn-backrefs-exclude */, warn_backrefs_exclude, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22193, 0, 22304, 0, 0)
-OPTION(6, 22311 /* --warn-backrefs */, warn_backrefs, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22327, 0, 0, 0, 0)
-OPTION(8, 22392 /* --warn-common */, warn_common, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22406, 0, 0, 0, 0)
-OPTION(8, 22442 /* --warn-execstack */, anonymous_80, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 22459 /* --warn-ifunc-textrel */, warn_ifunc_textrel, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22480, 0, 0, 0, 0)
-OPTION(8, 22533 /* --warn-once */, anonymous_81, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(8, 22545 /* --warn-shared-textrel */, anonymous_82, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
-OPTION(6, 22567 /* --warn-symbol-ordering */, warn_symbol_ordering, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22590, 0, 0, 0, 0)
-OPTION(8, 22650 /* --warn-unresolved-symbols */, warn_unresolved_symbols, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22676, 0, 0, 0, 0)
-OPTION(8, 22714 /* --whole-archive */, whole_archive, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22730, 0, 0, 0, 0)
-OPTION(6, 22776 /* --why-extract= */, why_extract, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22791, 0, 0, 0, 0)
-OPTION(6, 22847 /* --why-live */, why_live, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22858, 0, 22304, 0, 0)
-OPTION(8, 22949 /* --wrap */, wrap, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22956, 0, 5839, 0, 0)
-OPTION(1, 23039 /* -w */, anonymous_4, Flag, INVALID, no_warnings, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23042, 0, 0, 0, 0)
-OPTION(6, 23066 /* --xosegment */, xosegment, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23078, 0, 0, 0, 0)
-OPTION(1, 23125 /* -X */, anonymous_14, Flag, INVALID, discard_locals, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23128, 0, 0, 0, 0)
-OPTION(1, 23155 /* -x */, anonymous_13, Flag, INVALID, discard_all, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23158, 0, 0, 0, 0)
-OPTION(1, 23182 /* -y */, anonymous_41, JoinedOrSeparate, INVALID, trace_symbol, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23185, 0, 0, 0, 0)
-OPTION(1, 23210 /* -z */, z, JoinedOrSeparate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23213, 0, 23238, 0, 0)
+OPTION(6, 14539 /* --pass-plugin-arg */, pass_plugin_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14557, 0, 14602, 0, 0)
+OPTION(6, 14617 /* --pcrel-optimize */, pcrel_optimize, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14634, 0, 0, 0, 0)
+OPTION(8, 14689 /* --pic-executable */, anonymous_29, Flag, INVALID, pie, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14706, 0, 0, 0, 0)
+OPTION(8, 14722 /* --pic-veneer */, pic_veneer, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14735, 0, 0, 0, 0)
+OPTION(8, 14789 /* --pie */, pie, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14795, 0, 0, 0, 0)
+OPTION(8, 14836 /* --plugin-opt=-fresolution= */, anonymous_66, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 14863 /* --plugin-opt=-pass-through= */, anonymous_67, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 14891 /* --plugin-opt=- */, plugin_opt_eq_minus, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14906, 0, 0, 0, 0)
+OPTION(8, 14964 /* --plugin-opt=cs-profile-generate */, anonymous_49, Flag, INVALID, lto_cs_profile_generate, 0, 0, static_cast<unsigned>(DefaultVis), 0, 14997, 0, 0, 0, 0)
+OPTION(8, 15033 /* --plugin-opt=cs-profile-path= */, anonymous_50, Joined, INVALID, lto_cs_profile_file, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15063, 0, 0, 0, 0)
+OPTION(8, 15095 /* --plugin-opt=debug-pass-manager */, anonymous_45, Flag, INVALID, lto_debug_pass_manager, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15127, 0, 0, 0, 0)
+OPTION(8, 15162 /* --plugin-opt=disable-verify */, anonymous_46, Flag, INVALID, disable_verify, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15190, 0, 0, 0, 0)
+OPTION(8, 15217 /* --plugin-opt=dwo_dir= */, plugin_opt_dwo_dir_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15239, 0, 0, 0, 0)
+OPTION(8, 15305 /* --plugin-opt=emit-asm */, plugin_opt_emit_asm, Flag, INVALID, lto_emit_asm, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15327, 0, 0, 0, 0)
+OPTION(8, 15352 /* --plugin-opt=emit-llvm */, plugin_opt_emit_llvm, Flag, INVALID, lto_emit_llvm, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15375, 0, 0, 0, 0)
+OPTION(8, 15401 /* --plugin-opt=jobs= */, anonymous_47, Joined, INVALID, thinlto_jobs_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15420, 0, 0, 0, 0)
+OPTION(8, 15446 /* --plugin-opt=lto-partitions= */, anonymous_48, Joined, INVALID, lto_partitions, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15475, 0, 0, 0, 0)
+OPTION(8, 15502 /* --plugin-opt=mcpu= */, plugin_opt_mcpu_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 15521 /* --plugin-opt=obj-path= */, anonymous_51, Joined, INVALID, lto_obj_path_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15544, 0, 0, 0, 0)
+OPTION(8, 15570 /* --plugin-opt=opt-remarks-filename= */, anonymous_52, Joined, INVALID, opt_remarks_filename, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15605, 0, 0, 0, 0)
+OPTION(8, 15638 /* --plugin-opt=opt-remarks-format= */, anonymous_54, Joined, INVALID, opt_remarks_format, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15671, 0, 0, 0, 0)
+OPTION(8, 15702 /* --plugin-opt=opt-remarks-hotness-threshold= */, anonymous_56, Joined, INVALID, opt_remarks_hotness_threshold, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15746, 0, 0, 0, 0)
+OPTION(8, 15788 /* --plugin-opt=opt-remarks-passes= */, anonymous_53, Joined, INVALID, opt_remarks_passes, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15821, 0, 0, 0, 0)
+OPTION(8, 15852 /* --plugin-opt=opt-remarks-with-hotness */, anonymous_55, Flag, INVALID, opt_remarks_with_hotness, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15890, 0, 0, 0, 0)
+OPTION(8, 15927 /* --plugin-opt=O */, anonymous_44, Joined, INVALID, lto_O, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15942, 0, 0, 0, 0)
+OPTION(8, 15960 /* --plugin-opt=sample-profile= */, anonymous_57, Joined, INVALID, lto_sample_profile, 0, 0, static_cast<unsigned>(DefaultVis), 0, 15989, 0, 0, 0, 0)
+OPTION(8, 16020 /* --plugin-opt=save-temps */, anonymous_58, Flag, INVALID, save_temps, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16044, 0, 0, 0, 0)
+OPTION(8, 16067 /* --plugin-opt=stats-file= */, plugin_opt_stats_file, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16092, 0, 0, 0, 0)
+OPTION(8, 16128 /* --plugin-opt=thinlto-emit-imports-files */, anonymous_60, Flag, INVALID, thinlto_emit_imports_files, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16168, 0, 0, 0, 0)
+OPTION(8, 16207 /* --plugin-opt=thinlto-index-only= */, anonymous_62, Joined, INVALID, thinlto_index_only_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16240, 0, 0, 0, 0)
+OPTION(8, 16272 /* --plugin-opt=thinlto-index-only */, anonymous_61, Flag, INVALID, thinlto_index_only, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16304, 0, 0, 0, 0)
+OPTION(8, 16335 /* --plugin-opt=thinlto-object-suffix-replace= */, anonymous_63, Joined, INVALID, thinlto_object_suffix_replace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16379, 0, 0, 0, 0)
+OPTION(8, 16422 /* --plugin-opt=thinlto-prefix-replace= */, anonymous_64, Joined, INVALID, thinlto_prefix_replace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16459, 0, 0, 0, 0)
+OPTION(8, 16495 /* --plugin-opt=thinlto */, anonymous_65, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 16516 /* --plugin-opt=time-trace= */, anonymous_59, Joined, INVALID, time_trace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16541, 0, 0, 0, 0)
+OPTION(8, 16565 /* --plugin-opt= */, plugin_opt_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 16579 /* --plugin */, plugin, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16588, 0, 0, 0, 0)
+OPTION(8, 16631 /* --pop-state */, pop_state, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16643, 0, 0, 0, 0)
+OPTION(6, 16684 /* --power10-stubs= */, power10_stubs_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16701, 0, 16877, 0, 0)
+OPTION(6, 16884 /* --power10-stubs */, power10_stubs, Flag, INVALID, power10_stubs_eq, 16931, 0, static_cast<unsigned>(DefaultVis), 0, 16900, 0, 0, 0, 0)
+OPTION(8, 16936 /* --print-archive-stats= */, print_archive_stats, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 16959, 0, 0, 0, 0)
+OPTION(6, 17081 /* --print-gc-sections= */, print_gc_sections_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17102, 0, 3621, 0, 0)
+OPTION(8, 17141 /* --print-gc-sections */, print_gc_sections, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17161, 0, 0, 0, 0)
+OPTION(8, 17190 /* --print-icf-sections */, print_icf_sections, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17211, 0, 0, 0, 0)
+OPTION(8, 17242 /* --print-map */, print_map, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17254, 0, 0, 0, 0)
+OPTION(8, 17294 /* --print-memory-usage */, print_memory_usage, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17315, 0, 0, 0, 0)
+OPTION(8, 17342 /* --print-symbol-order */, print_symbol_order, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17363, 0, 0, 0, 0)
+OPTION(8, 17448 /* --push-state */, push_state, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17461, 0, 0, 0, 0)
+OPTION(1, 17528 /* -q */, anonymous_15, Flag, INVALID, emit_relocs, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17531, 0, 0, 0, 0)
+OPTION(6, 17555 /* --randomize-section-padding= */, randomize_section_padding, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17584, 0, 0, 0, 0)
+OPTION(6, 17681 /* --relax-gp */, relax_gp, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17692, 0, 0, 0, 0)
+OPTION(6, 17725 /* --relax */, relax, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17733, 0, 0, 0, 0)
+OPTION(8, 17791 /* --relocatable */, relocatable, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17805, 0, 0, 0, 0)
+OPTION(6, 17836 /* --remap-inputs-file= */, remap_inputs_file, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17857, 0, 3621, 0, 0)
+OPTION(6, 17957 /* --remap-inputs */, remap_inputs, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 17972, 0, 18024, 0, 0)
+OPTION(6, 18046 /* --reproduce */, reproduce, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18058, 0, 0, 0, 0)
+OPTION(8, 18121 /* --retain-symbols-file */, retain_symbols_file, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18143, 0, 3621, 0, 0)
+OPTION(6, 18186 /* --rosegment */, rosegment, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18198, 0, 0, 0, 0)
+OPTION(8, 18267 /* --rpath-link= */, anonymous_76, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 18281 /* --rpath-link */, anonymous_75, Separate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 18294 /* --rpath */, rpath, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18302, 0, 0, 0, 0)
+OPTION(6, 18333 /* --rsp-quoting */, rsp_quoting, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18347, 0, 18380, 0, 0)
+OPTION(1, 18396 /* -R */, anonymous_32, JoinedOrSeparate, INVALID, rpath, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18399, 0, 0, 0, 0)
+OPTION(1, 18417 /* -r */, anonymous_31, Flag, INVALID, relocatable, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18420, 0, 0, 0, 0)
+OPTION(6, 18444 /* --save-temps= */, save_temps_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18458, 0, 0, 18507, 0)
+OPTION(8, 18589 /* --save-temps */, save_temps, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18602, 0, 0, 0, 0)
+OPTION(8, 18644 /* --script */, script, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18653, 0, 0, 0, 0)
+OPTION(8, 18672 /* --section-start */, section_start, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18688, 0, 18711, 0, 0)
+OPTION(8, 18721 /* --secure-plt */, anonymous_77, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 18734 /* --shared */, shared, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18743, 0, 0, 0, 0)
+OPTION(6, 18765 /* --shuffle-sections */, shuffle_sections, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18784, 0, 18932, 0, 0)
+OPTION(8, 18954 /* --soname */, soname, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 18963, 0, 0, 0, 0)
+OPTION(8, 18977 /* --sort-common */, anonymous_78, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 18991 /* --sort-section */, sort_section, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19006, 0, 0, 0, 0)
+OPTION(8, 19064 /* --split-stack-adjust-size */, split_stack_adjust_size, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19090, 0, 13812, 0, 0)
+OPTION(8, 19184 /* --start-group */, start_group, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 4603, 0, 0, 0, 0)
+OPTION(8, 19198 /* --start-lib */, start_lib, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19210, 0, 0, 0, 0)
+OPTION(8, 19300 /* --static */, anonymous_12, Flag, INVALID, Bstatic, 0, 0, static_cast<unsigned>(DefaultVis), 0, 3920, 0, 0, 0, 0)
+OPTION(8, 19309 /* --stats */, anonymous_79, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 19317 /* --strip-all */, strip_all, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19329, 0, 0, 0, 0)
+OPTION(8, 19370 /* --strip-debug */, strip_debug, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19384, 0, 0, 0, 0)
+OPTION(6, 19412 /* --symbol-ordering-file */, symbol_ordering_file, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19435, 0, 0, 0, 0)
+OPTION(8, 19515 /* --sysroot */, sysroot, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19525, 0, 0, 0, 0)
+OPTION(1, 19545 /* -S */, anonymous_38, Flag, INVALID, strip_debug, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19548, 0, 0, 0, 0)
+OPTION(1, 19572 /* -s */, anonymous_37, Flag, INVALID, strip_all, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19575, 0, 0, 0, 0)
+OPTION(8, 19597 /* --target1-abs */, target1_abs, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19611, 0, 0, 0, 0)
+OPTION(8, 19660 /* --target1-rel */, target1_rel, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19674, 0, 0, 0, 0)
+OPTION(8, 19713 /* --target2 */, target2, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19723, 0, 19802, 0, 0)
+OPTION(8, 19809 /* --Tbss */, Tbss, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19816, 0, 0, 0, 0)
+OPTION(8, 19869 /* --Tdata */, Tdata, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19877, 0, 0, 0, 0)
+OPTION(6, 19931 /* --thinlto-cache-dir= */, thinlto_cache_dir, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 19952, 0, 0, 0, 0)
+OPTION(6, 19997 /* --thinlto-cache-policy */, thinlto_cache_policy, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20020, 0, 0, 0, 0)
+OPTION(6, 20057 /* --thinlto-distributor-arg */, thinlto_distributor_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20083, 0, 0, 0, 0)
+OPTION(6, 20128 /* --thinlto-distributor= */, thinlto_distributor_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20151, 0, 0, 0, 0)
+OPTION(6, 20267 /* --thinlto-emit-imports-files */, thinlto_emit_imports_files, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 20296 /* --thinlto-emit-index-files */, thinlto_emit_index_files, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 20323 /* --thinlto-index-only= */, thinlto_index_only_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 20345 /* --thinlto-index-only */, thinlto_index_only, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 20366 /* --thinlto-jobs= */, thinlto_jobs_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20382, 0, 0, 0, 0)
+OPTION(6, 20428 /* --thinlto-object-suffix-replace= */, thinlto_object_suffix_replace_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 20461 /* --thinlto-prefix-replace= */, thinlto_prefix_replace_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 20487 /* --thinlto-remote-compiler-arg */, thinlto_remote_compiler_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20517, 0, 0, 0, 0)
+OPTION(6, 20605 /* --thinlto-remote-compiler-prepend-arg */, thinlto_remote_compiler_prepend_arg, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20643, 0, 0, 0, 0)
+OPTION(6, 20739 /* --thinlto-remote-compiler= */, thinlto_remote_compiler_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20766, 0, 0, 0, 0)
+OPTION(6, 20846 /* --thinlto-single-module= */, thinlto_single_module_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20871, 0, 0, 0, 0)
+OPTION(6, 20942 /* --threads */, threads, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 20952, 0, 0, 0, 0)
+OPTION(6, 21052 /* --time-trace-granularity */, time_trace_granularity, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21077, 0, 0, 0, 0)
+OPTION(6, 21144 /* --time-trace= */, time_trace_eq, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21158, 0, 3621, 0, 0)
+OPTION(6, 21186 /* --time-trace */, anonymous_5, Flag, INVALID, time_trace_eq, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21199, 0, 0, 0, 0)
+OPTION(6, 21240 /* --toc-optimize */, toc_optimize, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21255, 0, 0, 0, 0)
+OPTION(8, 21310 /* --trace-symbol */, trace_symbol, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21325, 0, 0, 0, 0)
+OPTION(8, 21353 /* --trace */, trace, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21361, 0, 0, 0, 0)
+OPTION(3, 21396 /* -Ttext-segment= */, anonymous_40, Joined, INVALID, Ttext_segment, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(3, 21412 /* -Ttext-segment */, Ttext_segment, Separate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 21427 /* --Ttext */, Ttext, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21435, 0, 0, 0, 0)
+OPTION(1, 21489 /* -T */, anonymous_33, JoinedOrSeparate, INVALID, script, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21492, 0, 0, 0, 0)
+OPTION(1, 21511 /* -t */, anonymous_39, Flag, INVALID, trace, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21514, 0, 0, 0, 0)
+OPTION(6, 21532 /* --undefined-glob */, undefined_glob, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21549, 0, 21587, 0, 0)
+OPTION(8, 21597 /* --undefined-version */, undefined_version, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21617, 0, 0, 0, 0)
+OPTION(8, 21678 /* --undefined */, undefined, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21549, 0, 5839, 0, 0)
+OPTION(8, 21690 /* --unique */, unique, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21699, 0, 0, 0, 0)
+OPTION(8, 21764 /* --unresolved-symbols */, unresolved_symbols, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21785, 0, 0, 0, 0)
+OPTION(6, 21828 /* --use-android-relr-tags */, use_android_relr_tags, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21852, 0, 0, 0, 0)
+OPTION(1, 21928 /* -u */, anonymous_42, JoinedOrSeparate, INVALID, undefined, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21931, 0, 0, 0, 0)
+OPTION(6, 21953 /* --verbose-bp-section-orderer */, verbose_bp_section_orderer, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 21982, 0, 0, 0, 0)
+OPTION(8, 22025 /* --verbose */, verbose, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22035, 0, 0, 0, 0)
+OPTION(8, 22048 /* --version-script */, version_script, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22065, 0, 0, 0, 0)
+OPTION(8, 22087 /* --version */, version, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22097, 0, 0, 0, 0)
+OPTION(6, 22133 /* --vs-diagnostics */, visual_studio_diagnostics_format, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22150, 0, 0, 0, 0)
+OPTION(1, 22201 /* -V */, anonymous_43, Flag, INVALID, v, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22204, 0, 0, 0, 0)
+OPTION(1, 22217 /* -v */, v, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22220, 0, 0, 0, 0)
+OPTION(6, 22247 /* --warn-backrefs-exclude */, warn_backrefs_exclude, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22271, 0, 22382, 0, 0)
+OPTION(6, 22389 /* --warn-backrefs */, warn_backrefs, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22405, 0, 0, 0, 0)
+OPTION(8, 22470 /* --warn-common */, warn_common, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22484, 0, 0, 0, 0)
+OPTION(8, 22520 /* --warn-execstack */, anonymous_80, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 22537 /* --warn-ifunc-textrel */, warn_ifunc_textrel, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22558, 0, 0, 0, 0)
+OPTION(8, 22611 /* --warn-once */, anonymous_81, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(8, 22623 /* --warn-shared-textrel */, anonymous_82, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 0, 0, 0, 0, 0)
+OPTION(6, 22645 /* --warn-symbol-ordering */, warn_symbol_ordering, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22668, 0, 0, 0, 0)
+OPTION(8, 22728 /* --warn-unresolved-symbols */, warn_unresolved_symbols, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22754, 0, 0, 0, 0)
+OPTION(8, 22792 /* --whole-archive */, whole_archive, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22808, 0, 0, 0, 0)
+OPTION(6, 22854 /* --why-extract= */, why_extract, Joined, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22869, 0, 0, 0, 0)
+OPTION(6, 22925 /* --why-live */, why_live, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 22936, 0, 22382, 0, 0)
+OPTION(8, 23027 /* --wrap */, wrap, SeparateOrEq, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23034, 0, 5839, 0, 0)
+OPTION(1, 23117 /* -w */, anonymous_4, Flag, INVALID, no_warnings, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23120, 0, 0, 0, 0)
+OPTION(6, 23144 /* --xosegment */, xosegment, Flag, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23156, 0, 0, 0, 0)
+OPTION(1, 23203 /* -X */, anonymous_14, Flag, INVALID, discard_locals, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23206, 0, 0, 0, 0)
+OPTION(1, 23233 /* -x */, anonymous_13, Flag, INVALID, discard_all, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23236, 0, 0, 0, 0)
+OPTION(1, 23260 /* -y */, anonymous_41, JoinedOrSeparate, INVALID, trace_symbol, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23263, 0, 0, 0, 0)
+OPTION(1, 23288 /* -z */, z, JoinedOrSeparate, INVALID, INVALID, 0, 0, static_cast<unsigned>(DefaultVis), 0, 23291, 0, 23316, 0, 0)
 #endif // OPTION
 
 #ifdef SIMPLE_ENUM_VALUE_TABLE
