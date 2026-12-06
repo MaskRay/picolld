@@ -1358,6 +1358,8 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
   relocate<ELFT>(ctx, buf, buf + content().size());
 }
 
+void InputSectionBase::growRelocs() { relocations.grow(getCtx().arena()); }
+
 void InputSection::replace(InputSection *other) {
   addralign = std::max(addralign, other->addralign);
 
@@ -1379,14 +1381,14 @@ SyntheticSection *EhInputSection::getParent() const {
 // This function splits an input section into records and returns them.
 // In rare cases (.eh_frame pieces are reordered by a linker script), the
 // relocations may be unordered.
-template <class ELFT> void EhInputSection::split() {
+template <class ELFT> void EhInputSection::split(Arena &arena) {
   const RelsOrRelas<ELFT> elfRels = relsOrRelas<ELFT>();
   if (elfRels.areRelocsCrel())
-    preprocessRelocs<ELFT>(elfRels.crels);
+    preprocessRelocs<ELFT>(arena, elfRels.crels);
   else if (elfRels.areRelocsRel())
-    preprocessRelocs<ELFT>(elfRels.rels);
+    preprocessRelocs<ELFT>(arena, elfRels.rels);
   else
-    preprocessRelocs<ELFT>(elfRels.relas);
+    preprocessRelocs<ELFT>(arena, elfRels.relas);
 
   // The loop below expects the relocations to be sorted by offset.
   auto cmp = [](const Relocation &a, const Relocation &b) {
@@ -1394,6 +1396,20 @@ template <class ELFT> void EhInputSection::split() {
   };
   if (!llvm::is_sorted(rels, cmp))
     llvm::stable_sort(rels, cmp);
+
+  // Count the CIEs and FDEs so that cies and fdes are allocated once.
+  size_t numCies = 0, numFdes = 0;
+  for (ArrayRef<uint8_t> d = content(); d.size() >= 4;) {
+    uint64_t size = endian::read32<ELFT::Endianness>(d.data());
+    if (size == 0 || size + 4 > d.size())
+      break;
+    ++(size < 4 || endian::read32<ELFT::Endianness>(d.data() + 4) == 0
+           ? numCies
+           : numFdes);
+    d = d.slice(size + 4);
+  }
+  cies.reserve(arena, numCies);
+  fdes.reserve(arena, numFdes);
 
   ArrayRef<uint8_t> d = content();
   const char *msg = nullptr;
@@ -1406,7 +1422,6 @@ template <class ELFT> void EhInputSection::split() {
     uint64_t size = endian::read32<ELFT::Endianness>(d.data());
     if (size == 0) // ZERO terminator
       break;
-    uint32_t id = endian::read32<ELFT::Endianness>(d.data() + 4);
     size += 4;
     if (LLVM_UNLIKELY(size > d.size())) {
       // If it is 0xFFFFFFFF, the next 8 bytes contain the size instead,
@@ -1416,6 +1431,8 @@ template <class ELFT> void EhInputSection::split() {
                 : "CIE/FDE ends past the end of the section";
       break;
     }
+    // A record too small to hold an ID is treated as a CIE, which reports it.
+    uint32_t id = size < 8 ? 0 : endian::read32<ELFT::Endianness>(d.data() + 4);
 
     // Find the first relocation that points to [off,off+size). Relocations
     // have been sorted by r_offset.
@@ -1426,7 +1443,7 @@ template <class ELFT> void EhInputSection::split() {
     if (relI != rels.size() && rels[relI].offset < off + size)
       firstRel = relI;
     if (id == 0) {
-      cies.emplace_back(off, size, firstRel, -1);
+      cies.pushBackAssumeCapacity(EhSectionPiece(off, size, firstRel, -1));
     } else {
       auto cieOff = off + 4 - id;
       auto it = partition_point(
@@ -1435,7 +1452,8 @@ template <class ELFT> void EhInputSection::split() {
         msg = "invalid CIE reference";
         break;
       }
-      fdes.emplace_back(off, size, firstRel, it - cies.begin());
+      fdes.pushBackAssumeCapacity(
+          EhSectionPiece(off, size, firstRel, it - cies.begin()));
     }
     d = d.slice(size);
   }
@@ -1445,9 +1463,9 @@ template <class ELFT> void EhInputSection::split() {
 }
 
 template <class ELFT, class RelTy>
-void EhInputSection::preprocessRelocs(Relocs<RelTy> elfRels) {
+void EhInputSection::preprocessRelocs(Arena &arena, Relocs<RelTy> elfRels) {
   Ctx &ctx = file->ctx;
-  rels.reserve(elfRels.size());
+  rels.reserve(arena, elfRels.size());
   for (auto rel : elfRels) {
     uint64_t offset = rel.r_offset;
     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
@@ -1457,7 +1475,7 @@ void EhInputSection::preprocessRelocs(Relocs<RelTy> elfRels) {
         RelTy::HasAddend
             ? getAddend<ELFT>(rel)
             : ctx.target->getImplicitAddend(content().data() + offset, type);
-    rels.push_back({expr, type, offset, addend, &sym});
+    rels.pushBackAssumeCapacity({expr, type, offset, addend, &sym});
   }
 }
 
@@ -1487,39 +1505,45 @@ static size_t findNull(StringRef s, size_t entSize) {
 
 // Split SHF_STRINGS section. Such section is a sequence of
 // null-terminated strings.
-void MergeInputSection::splitStrings(StringRef s, size_t entSize) {
+void MergeInputSection::splitStrings(Arena &arena, StringRef s,
+                                     size_t entSize) {
   const bool live = !(flags & SHF_ALLOC) || !getCtx().arg.gcSections;
   const char *p = s.data(), *end = s.data() + s.size();
   if (!std::all_of(end - entSize, end, [](char c) { return c == 0; })) {
     Err(getCtx()) << this << ": string is not null terminated";
-    pieces.emplace_back(entSize, 0, false);
+    pieces.emplace_back(arena, entSize, 0, false);
     return;
   }
   if (entSize == 1) {
     // Optimize the common case.
     do {
       size_t size = strlen(p);
-      pieces.emplace_back(p - s.begin(), xxh3_64bits(StringRef(p, size)), live);
+      pieces.emplace_back(arena, p - s.begin(), xxh3_64bits(StringRef(p, size)),
+                          live);
       p += size + 1;
     } while (p != end);
   } else {
     do {
       size_t size = findNull(StringRef(p, end - p), entSize);
-      pieces.emplace_back(p - s.begin(), xxh3_64bits(StringRef(p, size)), live);
+      pieces.emplace_back(arena, p - s.begin(), xxh3_64bits(StringRef(p, size)),
+                          live);
       p += size + entSize;
     } while (p != end);
   }
+  // pieces is the most recent allocation of arena, so it grew in place and can
+  // return its unused capacity.
+  pieces.shrinkToFit(arena);
 }
 
 // Split non-SHF_STRINGS section. Such section is a sequence of
 // fixed size records.
-void MergeInputSection::splitNonStrings(ArrayRef<uint8_t> data,
+void MergeInputSection::splitNonStrings(Arena &arena, ArrayRef<uint8_t> data,
                                         size_t entSize) {
   size_t size = data.size();
   assert((size % entSize) == 0);
   const bool live = !(flags & SHF_ALLOC) || !getCtx().arg.gcSections;
 
-  pieces.resize_for_overwrite(size / entSize);
+  pieces.resize_for_overwrite(arena, size / entSize);
   for (size_t i = 0, j = 0; i != size; i += entSize, j++)
     pieces[j] = {i, (uint32_t)xxh3_64bits(data.slice(i, entSize)), live};
 }
@@ -1542,15 +1566,15 @@ MergeInputSection::MergeInputSection(Ctx &ctx, StringRef name, uint32_t type,
 // that need to be linked. This is responsible to split section contents
 // into small chunks for further processing.
 //
-// Note that this function is called from parallelForEach. This must be
-// thread-safe (i.e. no memory allocation from the pools).
-void MergeInputSection::splitIntoPieces() {
+// Note that this function is called from parallelForEach. It allocates only
+// from arena, which belongs to the calling thread.
+void MergeInputSection::splitIntoPieces(Arena &arena) {
   assert(pieces.empty());
 
   if (flags & SHF_STRINGS)
-    splitStrings(toStringRef(contentMaybeDecompress()), entsize);
+    splitStrings(arena, toStringRef(contentMaybeDecompress()), entsize);
   else
-    splitNonStrings(contentMaybeDecompress(), entsize);
+    splitNonStrings(arena, contentMaybeDecompress(), entsize);
 }
 
 SectionPiece &MergeInputSection::getSectionPiece(uint64_t offset) {
@@ -1622,7 +1646,7 @@ template EhInputSection::EhInputSection(ObjFile<ELF64LE> &,
 template EhInputSection::EhInputSection(ObjFile<ELF64BE> &,
                                         const ELF64BE::Shdr &, StringRef);
 
-template void EhInputSection::split<ELF32LE>();
-template void EhInputSection::split<ELF32BE>();
-template void EhInputSection::split<ELF64LE>();
-template void EhInputSection::split<ELF64BE>();
+template void EhInputSection::split<ELF32LE>(Arena &);
+template void EhInputSection::split<ELF32BE>(Arena &);
+template void EhInputSection::split<ELF64LE>(Arena &);
+template void EhInputSection::split<ELF64BE>(Arena &);

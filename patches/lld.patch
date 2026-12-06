@@ -42,9 +42,256 @@
  void lld::checkError(Error e) {
    handleAllErrors(std::move(e),
                    [&](ErrorInfoBase &eib) { error(eib.message()); });
+--- a/lld/Common/Memory.cpp
++++ b/lld/Common/Memory.cpp
+@@ -23,3 +23,80 @@
+   }
+   return instance;
+ }
++
++Arena::~Arena() {
++  for (auto [p, size] : slabs)
++    deallocate_buffer(p, size, alignof(std::max_align_t));
++}
++
++void *Arena::allocateSlow(size_t size, size_t align) {
++  // Move to the next free slab if it is large enough. Otherwise insert a new
++  // slab there: slabs double up to 64 MiB, and a larger request gets a slab of
++  // its own size.
++  size_t need = size + align + redzone;
++  if (numSlabs == slabs.size() || slabs[numSlabs].second < need) {
++    size_t slabSize = std::max(nextSlabSize, need);
++    nextSlabSize = std::min<size_t>(nextSlabSize * 2, 64 << 20);
++    auto *p = static_cast<char *>(
++        allocate_buffer(slabSize, alignof(std::max_align_t)));
++    __asan_poison_memory_region(p, slabSize);
++    slabs.insert(slabs.begin() + numSlabs, {p, slabSize});
++  }
++  begin = cur = slabs[numSlabs].first;
++  end = begin + slabs[numSlabs].second;
++  ++numSlabs;
++  return allocate(size, align);
++}
++
++void Arena::trim() {
++  for (auto [p, size] : llvm::drop_begin(slabs, numSlabs))
++    deallocate_buffer(p, size, alignof(std::max_align_t));
++  slabs.truncate(numSlabs);
++  if (numSlabs == 0)
++    nextSlabSize = 64 << 10;
++}
++
++void Arena::release(Mark m) {
++  assert(m.numSlabs <= numSlabs && "Arena::release mark out of order");
++  if (m.numSlabs) {
++    auto [p, size] = slabs[m.numSlabs - 1];
++    assert(uintptr_t(m.cur) >= uintptr_t(p) &&
++           uintptr_t(m.cur) <= uintptr_t(p + size) &&
++           "Arena::release mark does not belong to this arena");
++  } else {
++    assert(m.cur == nullptr);
++  }
++#if LLVM_ADDRESS_SANITIZER_BUILD
++  // Never reuse released addresses under ASan, so a dangling pointer from an
++  // ended scope cannot be silently satisfied by a later allocation in the same
++  // arena. Free whole released slabs immediately so ASan's quarantine tracks
++  // them, and leave cur advanced past the poisoned tail of the mark's slab.
++  if (m.numSlabs == numSlabs) {
++    if (m.numSlabs)
++      __asan_poison_memory_region(m.cur, cur - m.cur);
++    return;
++  }
++  for (size_t i = m.numSlabs; i < numSlabs; ++i)
++    deallocate_buffer(slabs[i].first, slabs[i].second,
++                      alignof(std::max_align_t));
++  slabs.erase(slabs.begin() + m.numSlabs, slabs.begin() + numSlabs);
++  numSlabs = m.numSlabs;
++  if (numSlabs == 0) {
++    begin = cur = end = nullptr;
++    return;
++  }
++  begin = slabs[numSlabs - 1].first;
++  end = begin + slabs[numSlabs - 1].second;
++  __asan_poison_memory_region(m.cur, end - m.cur);
++  cur = end;
++  return;
++#endif
++  numSlabs = m.numSlabs;
++  if (numSlabs == 0) {
++    begin = cur = end = nullptr;
++    return;
++  }
++  begin = slabs[numSlabs - 1].first;
++  end = begin + slabs[numSlabs - 1].second;
++  cur = m.cur;
++}
+--- a/lld/ELF/AArch64ErrataFix.cpp
++++ b/lld/ELF/AArch64ErrataFix.cpp
+@@ -570,8 +570,12 @@
+   };
+ 
+   if (relIt != isec->relocs().end()) {
++    // relIt is written after ps->addReloc, which must not grow isec's
++    // relocations.
++    isec->relocations.freeze();
+     ps->addReloc({relIt->expr, relIt->type, 0, relIt->addend, relIt->sym});
+     *relIt = makeRelToPatch(patcheeOffset, ps->patchSym);
++    isec->relocations.unfreeze();
+   } else
+     isec->addReloc(makeRelToPatch(patcheeOffset, ps->patchSym));
+ }
+--- a/lld/ELF/Arch/AArch64.cpp
++++ b/lld/ELF/Arch/AArch64.cpp
+@@ -198,7 +198,7 @@
+ void AArch64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                               unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+ 
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
+--- a/lld/ELF/Arch/ARM.cpp
++++ b/lld/ELF/Arch/ARM.cpp
+@@ -173,7 +173,7 @@
+ void ARM::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                           unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
+     uint32_t symIdx = rel.getSymbol(false);
+--- a/lld/ELF/Arch/Hexagon.cpp
++++ b/lld/ELF/Arch/Hexagon.cpp
+@@ -132,7 +132,7 @@
+ void Hexagon::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                               unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
+     uint32_t symIdx = rel.getSymbol(false);
+--- a/lld/ELF/Arch/LoongArch.cpp
++++ b/lld/ELF/Arch/LoongArch.cpp
+@@ -497,7 +497,7 @@
+ void LoongArch::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                                 unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     RelType type = it->getType(false);
+     uint32_t symIndex = it->getSymbol(false);
+--- a/lld/ELF/Arch/Mips.cpp
++++ b/lld/ELF/Arch/Mips.cpp
+@@ -673,7 +673,7 @@
+ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                                  unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   RelType type;
+   for (auto it = rels.begin(); it != rels.end();) {
+     const RelTy &rel = *it;
+--- a/lld/ELF/Arch/PPC64.cpp
++++ b/lld/ELF/Arch/PPC64.cpp
+@@ -1117,7 +1117,7 @@
+ void PPC64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                             unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   bool optimizeTlsGdLd =
+       !missingTlsGdLdMarker<RelTy>(sec, rels) && !ctx.arg.shared;
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+--- a/lld/ELF/Arch/PPC.cpp
++++ b/lld/ELF/Arch/PPC.cpp
+@@ -289,7 +289,7 @@
+ void PPC::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                           unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
+     uint32_t symIdx = rel.getSymbol(false);
+--- a/lld/ELF/Arch/RISCV.cpp
++++ b/lld/ELF/Arch/RISCV.cpp
+@@ -355,7 +355,7 @@
+                             unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+   // Many relocations end up in sec.relocations.
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+ 
+   StringRef vendor;
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+--- a/lld/ELF/Arch/SPARCV9.cpp
++++ b/lld/ELF/Arch/SPARCV9.cpp
+@@ -103,7 +103,7 @@
+ void SPARCV9::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                               unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
+     uint32_t symIdx = rel.getSymbol(false);
+--- a/lld/ELF/Arch/SystemZ.cpp
++++ b/lld/ELF/Arch/SystemZ.cpp
+@@ -196,7 +196,7 @@
+ void SystemZ::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                               unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+ 
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     RelType type = it->getType(false);
+--- a/lld/ELF/Arch/X86_64.cpp
++++ b/lld/ELF/Arch/X86_64.cpp
+@@ -413,7 +413,7 @@
+             sec->entsize,
+             sec->contentMaybeDecompress().slice(begin, end - begin));
+         for (const Relocation &r : ArrayRef<Relocation>(rbegin, rend)) {
+-          slice->relocations.push_back(
++          slice->addReloc(
+               Relocation{r.expr, r.type, r.offset - begin, r.addend, r.sym});
+         }
+         replacements.push_back(slice);
+@@ -646,7 +646,7 @@
+ void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                              unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+ 
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
+--- a/lld/ELF/Arch/X86.cpp
++++ b/lld/ELF/Arch/X86.cpp
+@@ -180,7 +180,7 @@
+ void X86::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                           unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+ 
+   for (auto it = rels.begin(); it != rels.end(); ++it) {
+     const RelTy &rel = *it;
 --- a/lld/ELF/Config.h
 +++ b/lld/ELF/Config.h
-@@ -21,7 +21,6 @@
+@@ -12,6 +12,7 @@
+ #include "lld/Common/BPSectionOrdererBase.h"
+ #include "lld/Common/CommonLinkerContext.h"
+ #include "lld/Common/ErrorHandler.h"
++#include "lld/Common/Memory.h"
+ #include "llvm/ADT/CachedHashString.h"
+ #include "llvm/ADT/DenseSet.h"
+ #include "llvm/ADT/MapVector.h"
+@@ -21,7 +22,6 @@
  #include "llvm/ADT/StringSet.h"
  #include "llvm/BinaryFormat/ELF.h"
  #include "llvm/Option/ArgList.h"
@@ -52,15 +299,16 @@
  #include "llvm/Support/CodeGen.h"
  #include "llvm/Support/Compiler.h"
  #include "llvm/Support/Compression.h"
-@@ -29,6 +28,7 @@
+@@ -29,6 +29,8 @@
  #include "llvm/Support/FileSystem.h"
  #include "llvm/Support/GlobPattern.h"
  #include "llvm/Support/LibraryOptionsContext.h"
 +#include "llvm/Support/MemoryBufferRef.h"
++#include "llvm/Support/Parallel.h"
  #include "llvm/Support/TarWriter.h"
  #include <atomic>
  #include <memory>
-@@ -40,7 +40,6 @@
+@@ -40,7 +42,6 @@
  
  class InputFile;
  class BinaryFile;
@@ -68,7 +316,7 @@
  class ELFFileBase;
  class SharedFile;
  class InputSectionBase;
-@@ -49,7 +48,6 @@
+@@ -49,7 +50,6 @@
  class Undefined;
  class Symbol;
  class SymbolTable;
@@ -76,7 +324,7 @@
  class OutputSection;
  class LinkerScript;
  class TargetInfo;
-@@ -140,9 +138,6 @@
+@@ -140,9 +140,6 @@
  // For -z *stack
  enum class GnuStackKind { None, Exec, NoExec };
  
@@ -86,7 +334,7 @@
  // For -z gcs=
  enum class GcsPolicy { Implicit, Never, Always };
  
-@@ -189,7 +184,7 @@
+@@ -189,7 +186,7 @@
  
  // Deferred file-load job: one per input, expanded by loadFiles().
  struct LoadJob {
@@ -95,7 +343,7 @@
    llvm::MemoryBufferRef mbref;
    llvm::StringRef path;
    Kind kind;
-@@ -217,9 +212,7 @@
+@@ -217,9 +214,7 @@
    void createFiles(llvm::opt::InputArgList &args);
    void loadFiles();
    void inferMachineType();
@@ -105,7 +353,7 @@
    // True if we are in --whole-archive and --no-whole-archive.
    bool inWholeArchive = false;
  
-@@ -230,8 +223,7 @@
+@@ -230,8 +225,7 @@
    bool deferLoad = false;
    SmallVector<LoadJob, 0> loadJobs;
  
@@ -115,7 +363,7 @@
  
  public:
    // See InputFile::groupId.
-@@ -248,37 +240,23 @@
+@@ -248,37 +242,23 @@
  struct Config {
    uint8_t osabi = 0;
    uint32_t andFeatures = 0;
@@ -153,7 +401,7 @@
    llvm::StringRef whyExtract;
    llvm::SmallVector<llvm::GlobPattern, 0> whyLive;
    llvm::StringRef cmseInputLib;
-@@ -294,31 +272,16 @@
+@@ -294,31 +274,16 @@
    ReportPolicy zZicfilpUnlabeledReport = ReportPolicy::None;
    ReportPolicy zZicfilpFuncSigReport = ReportPolicy::None;
    ReportPolicy zZicfissReport = ReportPolicy::None;
@@ -185,7 +433,7 @@
    llvm::cl::LibraryOptionsContext libraryOptions;
    llvm::MapVector<std::pair<const InputSectionBase *, const InputSectionBase *>,
                    uint64_t>
-@@ -357,9 +320,7 @@
+@@ -357,9 +322,7 @@
    bool debugNames;
    bool demangle = true;
    bool dependentLibraries;
@@ -195,7 +443,7 @@
    bool emitRelocs;
    bool enableNewDtags;
    bool enableNonContiguousRegions;
-@@ -374,13 +335,6 @@
+@@ -374,13 +337,6 @@
    bool gnuUnique;
    bool ignoreDataAddressEquality;
    bool ignoreFunctionAddressEquality;
@@ -209,7 +457,7 @@
    bool mergeArmExidx;
    bool mipsN32Abi = false;
    bool mmapOutputFile;
-@@ -392,7 +346,6 @@
+@@ -392,7 +348,6 @@
    bool optEB = false;
    bool optEL = false;
    bool optimizeBBJumps;
@@ -217,7 +465,7 @@
    bool picThunk;
    bool pie;
    llvm::StringRef printGcSections;
-@@ -406,7 +359,6 @@
+@@ -406,7 +361,6 @@
    bool resolveGroups;
    bool relrGlibc = false;
    bool relrPackDynRelocs = false;
@@ -225,7 +473,7 @@
    llvm::SmallVector<std::pair<llvm::GlobPattern, uint32_t>, 0> shuffleSections;
    bool singleRoRx;
    bool singleXoRx;
-@@ -416,9 +368,6 @@
+@@ -416,9 +370,6 @@
    bool sysvHash = false;
    bool target1Rel;
    bool trace;
@@ -235,7 +483,7 @@
    bool timeTraceEnabled;
    bool tocOptimize;
    bool pcRelOptimize;
-@@ -484,11 +433,7 @@
+@@ -484,11 +435,7 @@
    uint64_t maxPageSize;
    uint64_t mipsGotSize;
    uint64_t zStackSize;
@@ -247,7 +495,7 @@
    unsigned timeTraceGranularity;
    int32_t splitStackAdjustSize;
    SmallVector<uint8_t, 0> packageMetadata;
-@@ -561,9 +506,6 @@
+@@ -561,9 +508,6 @@
    // Whether to emit the Android-specific legacy memtag note.
    bool memtagAndroidNote;
  
@@ -257,7 +505,28 @@
    unsigned threadCount;
  
    // If an input file equals a key, remap it to the value.
-@@ -726,8 +668,6 @@
+@@ -656,6 +600,20 @@
+ 
+ struct Ctx : CommonLinkerContext {
+   Config arg;
++
++  // Per-thread arenas, indexed by parallel::getThreadIndex(), with the last
++  // slot for the main thread. arena() returns the calling thread's arena for
++  // data that lives until the end of the link. temp() returns its temporary
++  // storage, which an ArenaScope rolls back.
++  std::unique_ptr<Arena[]> arenas, tempArenas;
++  size_t numArenas = 0;
++  size_t arenaIndex() const {
++    unsigned i = llvm::parallel::getThreadIndex();
++    assert(i == UINT_MAX || i < numArenas - 1);
++    return std::min<size_t>(i, numArenas - 1);
++  }
++  Arena &arena() { return arenas[arenaIndex()]; }
++  Arena &temp() { return tempArenas[arenaIndex()]; }
+   LinkerDriver driver;
+   LinkerScript *script;
+   std::unique_ptr<TargetInfo> target;
+@@ -726,8 +684,6 @@
    SmallVector<ELFFileBase *, 0> objectFiles;
    SmallVector<SharedFile *, 0> sharedFiles;
    SmallVector<BinaryFile *, 0> binaryFiles;
@@ -266,7 +535,7 @@
    SmallVector<InputSectionBase *, 0> inputSections;
    SmallVector<EhInputSection *, 0> ehInputSections;
  
-@@ -764,9 +704,6 @@
+@@ -764,9 +720,6 @@
    std::atomic<bool> hasTlsIe{false};
    // True if we need to reserve two .got entries for local-dynamic TLS model.
    std::atomic<bool> needsTlsLd{false};
@@ -276,6 +545,35 @@
    // Number of Vernaux entries (needed shared object names).
    uint32_t vernauxNum = 0;
  
+@@ -804,6 +757,28 @@
+   std::unique_ptr<llvm::FileOutputBuffer> dynDbgOutput;
+ };
+ 
++// Rolls back every thread's temporary storage when it goes out of scope. Use
++// it around a pass whose temporaries are created on worker threads and read
++// after the parallel loop. A link does not repeat the pass, so the freed slabs
++// are returned to the heap for later passes.
++class TempScope {
++  Ctx &ctx;
++  std::unique_ptr<Arena::Mark[]> marks;
++
++public:
++  explicit TempScope(Ctx &ctx)
++      : ctx(ctx), marks(new Arena::Mark[ctx.numArenas]) {
++    for (size_t i = 0; i != ctx.numArenas; ++i)
++      marks[i] = ctx.tempArenas[i].mark();
++  }
++  ~TempScope() {
++    for (size_t i = 0; i != ctx.numArenas; ++i) {
++      ctx.tempArenas[i].release(marks[i]);
++      ctx.tempArenas[i].trim();
++    }
++  }
++};
++
+ // The first two elements of versionDefinitions represent VER_NDX_LOCAL and
+ // VER_NDX_GLOBAL. This helper returns other elements.
+ static inline ArrayRef<VersionDefinition> namedVersionDefs(Ctx &ctx) {
 --- a/lld/ELF/Driver.cpp
 +++ b/lld/ELF/Driver.cpp
 @@ -27,7 +27,6 @@
@@ -717,7 +1015,7 @@
    if (auto *arg = args.getLastArg(OPT_threads)) {
      StringRef v(arg->getValue());
      unsigned threads = 0;
-@@ -1902,20 +1633,12 @@
+@@ -1902,20 +1633,19 @@
                       << ": expected a positive integer, but got '"
                       << arg->getValue() << "'";
      parallel::strategy = hardware_concurrency(threads);
@@ -729,16 +1027,24 @@
 -  if (auto *arg = args.getLastArg(OPT_thinlto_jobs_eq))
 -    ctx.arg.thinLTOJobs = arg->getValue();
    ctx.arg.threadCount = parallel::strategy.compute_thread_count();
- 
+-
 -  if (ctx.arg.ltoPartitions == 0)
 -    ErrAlways(ctx) << "--lto-partitions: number of threads must be > 0";
 -  if (!get_threadpool_strategy(ctx.arg.thinLTOJobs))
 -    ErrAlways(ctx) << "--thinlto-jobs: invalid job count: "
 -                   << ctx.arg.thinLTOJobs;
++  // One arena per executor thread and one for the main thread. With
++  // --threads=1, everything runs on the main thread, so do not start the
++  // executor.
++  ctx.numArenas = 1;
++  if (parallel::strategy.ThreadsRequested != 1)
++    ctx.numArenas += parallel::getThreadCount();
++  ctx.arenas = std::make_unique<Arena[]>(ctx.numArenas);
++  ctx.tempArenas = std::make_unique<Arena[]>(ctx.numArenas);
  
    if (ctx.arg.splitStackAdjustSize < 0)
      ErrAlways(ctx) << "--split-stack-adjust-size: size must be >= 0";
-@@ -2120,42 +1843,13 @@
+@@ -2120,42 +1850,13 @@
  // createFiles() (parallel), or immediately from addFile() for late additions
  // like dependent libraries (single job, runs inline).
  void LinkerDriver::loadFiles() {
@@ -782,7 +1088,7 @@
          break;
        case LoadJob::Archive: {
          // Scan all archive members rather than using the archive symbol
-@@ -2168,9 +1862,11 @@
+@@ -2168,9 +1869,11 @@
          bool lazy = !job.inWholeArchive;
          for (const auto &[mb, offset] : members) {
            auto mm = identify_magic(mb.getBuffer());
@@ -797,7 +1103,7 @@
            else
              Warn(ctx) << job.path << ": archive member '"
                        << mb.getBufferIdentifier()
-@@ -2474,9 +2170,6 @@
+@@ -2474,9 +2177,6 @@
  
    for (ELFFileBase *file : ctx.objectFiles)
      visit(file);
@@ -807,7 +1113,7 @@
  }
  
  // Force Sym to be entered in the output.
-@@ -2513,15 +2206,6 @@
+@@ -2513,15 +2213,6 @@
        handleUndefined(ctx, ctx.symtab->getSymbols()[i], "--undefined-glob");
  }
  
@@ -823,7 +1129,7 @@
  static void writeArchiveStats(Ctx &ctx) {
    if (ctx.arg.printArchiveStats.empty())
      return;
-@@ -2540,9 +2224,6 @@
+@@ -2540,9 +2231,6 @@
    for (ELFFileBase *file : ctx.objectFiles)
      if (file->archiveName.size())
        ++extracted[CachedHashStringRef(file->archiveName)];
@@ -833,7 +1139,7 @@
    for (std::pair<StringRef, unsigned> f : ctx.driver.archiveFiles) {
      unsigned &v = extracted[CachedHashString(f.first)];
      os << f.second << '\t' << v << '\t' << f.first << '\n';
-@@ -2756,108 +2437,6 @@
+@@ -2756,108 +2444,6 @@
    }
  }
  
@@ -942,7 +1248,87 @@
  // The --wrap option is a feature to rename symbols so that you can write
  // wrappers for existing functions. If you pass `--wrap=foo`, all
  // occurrences of symbol `foo` are resolved to `__wrap_foo` (so, you are
-@@ -3332,29 +2911,6 @@
+@@ -3065,41 +2651,48 @@
+   for (ELFFileBase *f : ctx.objectFiles) {
+     uint32_t features = f->andFeatures;
+ 
+-    reportUnless(ctx.arg.zBtiReport,
+-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
+-        << f << ": " << ctx.arg.zBtiReportSource
+-        << ": file does not have "
+-           "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
+-
+-    reportUnless(ctx.arg.zGcsReport,
+-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
+-        << f << ": " << ctx.arg.zGcsReportSource
+-        << ": file does not have "
+-           "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
+-
+-    reportUnless(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT)
+-        << f
+-        << ": -z cet-report: file does not have "
+-           "GNU_PROPERTY_X86_FEATURE_1_IBT property";
+-
+-    reportUnless(ctx.arg.zCetReport,
+-                 features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
+-        << f
+-        << ": -z cet-report: file does not have "
+-           "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
++    if (ctx.arg.zBtiReport != ReportPolicy::None)
++      reportUnless(ctx.arg.zBtiReport,
++                   features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
++          << f << ": " << ctx.arg.zBtiReportSource
++          << ": file does not have "
++             "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
+ 
+-    if (ctx.arg.emachine == EM_RISCV) {
+-      reportUnless(ctx.arg.zZicfilpUnlabeledReport,
+-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
++    if (ctx.arg.zGcsReport != ReportPolicy::None)
++      reportUnless(ctx.arg.zGcsReport,
++                   features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
++          << f << ": " << ctx.arg.zGcsReportSource
++          << ": file does not have "
++             "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
++
++    if (ctx.arg.zCetReport != ReportPolicy::None) {
++      reportUnless(ctx.arg.zCetReport,
++                   features & GNU_PROPERTY_X86_FEATURE_1_IBT)
+           << f
+-          << ": -z zicfilp-unlabeled-report: file does not have "
+-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
++          << ": -z cet-report: file does not have "
++             "GNU_PROPERTY_X86_FEATURE_1_IBT property";
+ 
+-      reportUnless(ctx.arg.zZicfilpFuncSigReport,
+-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
++      reportUnless(ctx.arg.zCetReport,
++                   features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
+           << f
+-          << ": -z zicfilp-func-sig-report: file does not have "
+-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
++          << ": -z cet-report: file does not have "
++             "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
++    }
++
++    if (ctx.arg.emachine == EM_RISCV) {
++      if (ctx.arg.zZicfilpUnlabeledReport != ReportPolicy::None)
++        reportUnless(ctx.arg.zZicfilpUnlabeledReport,
++                     features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
++            << f
++            << ": -z zicfilp-unlabeled-report: file does not have "
++               "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
++
++      if (ctx.arg.zZicfilpFuncSigReport != ReportPolicy::None)
++        reportUnless(ctx.arg.zZicfilpFuncSigReport,
++                     features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
++            << f
++            << ": -z zicfilp-func-sig-report: file does not have "
++               "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
+ 
+       if ((features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED) &&
+           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
+@@ -3332,29 +2925,6 @@
    if (Symbol *sym = dyn_cast_or_null<Defined>(ctx.symtab->find(ctx.arg.fini)))
      sym->isUsedInRegularObj = true;
  
@@ -972,7 +1358,7 @@
    // Archive members defining __wrap symbols may be extracted.
    std::vector<WrappedSymbol> wrapped = addWrappedSymbols(ctx, args);
  
-@@ -3369,8 +2925,6 @@
+@@ -3369,8 +2939,6 @@
        cast<ObjFile<ELFT>>(file)->postParse();
      });
    }
@@ -981,7 +1367,7 @@
    for (auto &it : ctx.nonPrevailingSyms) {
      Symbol &sym = *it.first;
      Undefined(sym.file, sym.getName(), sym.binding, sym.stOther, sym.type,
-@@ -3420,30 +2974,6 @@
+@@ -3420,30 +2988,6 @@
      parseVersionAndComputeIsPreemptible(ctx);
    }
  
@@ -1012,7 +1398,7 @@
    // Symbol resolution finished. Report backward reference problems,
    // --print-archive-stats=, and --why-extract=.
    reportBackrefs(ctx);
-@@ -3452,35 +2982,9 @@
+@@ -3452,35 +2996,9 @@
    if (errCount(ctx))
      return;
  
@@ -1069,7 +1455,17 @@
  #include "llvm/Support/AArch64AttributeParser.h"
  #include "llvm/Support/ARMAttributeParser.h"
  #include "llvm/Support/ARMBuildAttributes.h"
-@@ -266,7 +264,7 @@
+@@ -244,7 +242,8 @@
+ #endif
+   }
+ 
+-  Log(ctx) << path;
++  if (ctx.e.verbose)
++    Log(ctx) << path;
+   ctx.arg.dependencyFiles.insert(llvm::CachedHashString(path));
+ 
+   auto mbOrErr = MemoryBuffer::getFile(path, /*IsText=*/false,
+@@ -266,7 +265,7 @@
  // (e.g. it does not make sense to link x86 object files with
  // MIPS object files.) This function checks for that error.
  static bool isCompatible(Ctx &ctx, InputFile *file) {
@@ -1078,7 +1474,7 @@
      return true;
  
    if (file->ekind == ctx.arg.ekind && file->emachine == ctx.arg.emachine) {
-@@ -288,8 +286,6 @@
+@@ -288,8 +287,6 @@
      existing = ctx.objectFiles[0];
    else if (!ctx.sharedFiles.empty())
      existing = ctx.sharedFiles[0];
@@ -1087,7 +1483,7 @@
    auto diag = Err(ctx);
    diag << file << " is incompatible";
    if (existing)
-@@ -303,12 +299,7 @@
+@@ -303,12 +300,7 @@
  
    // Lazy object file
    if (file->lazy) {
@@ -1101,7 +1497,7 @@
      return;
    }
  
-@@ -320,9 +311,6 @@
+@@ -320,9 +312,6 @@
      cast<ObjFile<ELFT>>(file)->parse();
    } else if (auto *f = dyn_cast<SharedFile>(file)) {
      f->parse<ELFT>();
@@ -1111,7 +1507,93 @@
    } else {
      ctx.binaryFiles.push_back(cast<BinaryFile>(file));
      cast<BinaryFile>(file)->parse();
-@@ -1449,8 +1437,7 @@
+@@ -569,7 +558,7 @@
+   assert(!interned);
+   // Leave names with '@' and errors to the serial parse loop.
+   ArrayRef<Elf_Sym> eSyms = this->getELFSyms<ELFT>();
+-  symbols = std::make_unique<Symbol *[]>(numSymbols);
++  symbols.resize(ctx.arena(), numSymbols);
+   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
+     Expected<StringRef> name = eSyms[i].getName(stringTable);
+     if (!name)
+@@ -639,7 +628,7 @@
+   ArrayRef<Elf_Shdr> objSections = getELFShdrs<ELFT>();
+   StringRef shstrtab = CHECK2(obj.getSectionStringTable(objSections), this);
+   uint64_t size = objSections.size();
+-  sections.resize(size);
++  sections.resize(ctx.arena(), size);
+   for (size_t i = 0; i != size; ++i) {
+     const Elf_Shdr &sec = objSections[i];
+ 
+@@ -661,7 +650,7 @@
+                            .try_emplace(CachedHashStringRef(signature), this)
+                            .second;
+       if (keepGroup) {
+-        keptGroups.push_back(i);
++        keptGroups.push_back(ctx.arena(), i);
+         if (!ctx.arg.resolveGroups)
+           sections[i] = makeThreadLocal<InputSection>(
+               *this, sec, check(obj.getSectionName(sec, shstrtab)));
+@@ -817,7 +806,7 @@
+ // When the option is given, we link "just symbols". The section table is
+ // initialized with null pointers.
+ template <class ELFT> void ObjFile<ELFT>::initializeJustSymbols() {
+-  sections.resize(numELFShdrs);
++  sections.resize(ctx.arena(), numELFShdrs);
+ }
+ 
+ static bool isKnownSpecificSectionType(uint32_t t, uint32_t flags) {
+@@ -834,7 +823,10 @@
+   ArrayRef<Elf_Shdr> objSections = getELFShdrs<ELFT>();
+   StringRef shstrtab = CHECK2(obj.getSectionStringTable(objSections), this);
+   uint64_t size = objSections.size();
+-  SmallVector<ArrayRef<Elf_Word>, 0> selectedGroups;
++  Arena &temp = ctx.temp();
++  ArenaScope tempScope(temp);
++  ArenaVector<ArrayRef<Elf_Word>> selectedGroups;
++  selectedGroups.reserve(temp, keptGroups.size());
+   ArrayRef<uint32_t> keptGroups = this->keptGroups;
+   size_t keptIdx = 0;
+   AArch64BuildAttrSubsections aarch64BAsubSections;
+@@ -899,7 +891,7 @@
+       while (keptIdx != keptGroups.size() && keptGroups[keptIdx] < i)
+         ++keptIdx;
+       if (keptIdx != keptGroups.size() && keptGroups[keptIdx] == i)
+-        selectedGroups.push_back(
++        selectedGroups.pushBackAssumeCapacity(
+             cantFail(obj.template getSectionContentsAsArray<Elf_Word>(sec)));
+       break;
+     }
+@@ -1262,19 +1254,23 @@
+ template <class ELFT>
+ void ObjFile<ELFT>::initializeSymbols(const object::ELFFile<ELFT> &obj) {
+   ArrayRef<Elf_Sym> eSyms = this->getELFSyms<ELFT>();
+-  if (!symbols)
+-    symbols = std::make_unique<Symbol *[]>(numSymbols);
++  if (symbols.empty())
++    symbols.resize(ctx.arena(), numSymbols);
+ 
+   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i)
+     symbols[i] = insertGlobal(i);
+ 
+-  // Perform symbol resolution on non-local symbols.
+-  SmallVector<unsigned, 32> undefineds;
++  // Perform symbol resolution on non-local symbols. The undefined symbols are
++  // collected in temporary storage, reserved for the worst case.
++  Arena &temp = ctx.temp();
++  ArenaScope tempScope(temp);
++  ArenaVector<unsigned> undefineds;
++  undefineds.reserve(temp, eSyms.size() - firstGlobal);
+   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
+     const Elf_Sym &eSym = eSyms[i];
+     uint32_t secIdx = eSym.st_shndx;
+     if (secIdx == SHN_UNDEF) {
+-      undefineds.push_back(i);
++      undefineds.pushBackAssumeCapacity(i);
+       continue;
+     }
+ 
+@@ -1449,8 +1445,7 @@
      // STT_NOTYPE, which may come from hand-written assembly or bitcode module
      // asm (STT_NOTYPE before LTO).
      if (LLVM_UNLIKELY(sym.isTls() != (eSym.getType() == STT_TLS)) &&
@@ -1121,7 +1603,16 @@
        Err(ctx) << "TLS attribute mismatch: " << &sym << "\n>>> in " << sym.file
                 << "\n>>> in " << this;
  
-@@ -1802,220 +1789,6 @@
+@@ -1631,7 +1626,7 @@
+   const Elf_Shdr *versymSec = nullptr;
+   const Elf_Shdr *verdefSec = nullptr;
+   const Elf_Shdr *verneedSec = nullptr;
+-  symbols = std::make_unique<Symbol *[]>(numSymbols);
++  symbols.resize(ctx.arena(), numSymbols);
+ 
+   // Search for .dynsym, .dynamic, .symtab, .gnu.version and .gnu.version_d.
+   for (const Elf_Shdr &sec : sections) {
+@@ -1802,226 +1797,12 @@
    }
  }
  
@@ -1342,7 +1833,25 @@
  void BinaryFile::parse() {
    ArrayRef<uint8_t> data = arrayRefFromStringRef(mb.getBuffer());
    auto *section =
-@@ -2096,13 +1869,6 @@
+       make<InputSection>(this, ".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE,
+                          /*addralign=*/8, /*entsize=*/0, data);
+-  sections.push_back(section);
++  sections.push_back(ctx.arena(), section);
+ 
+   // For each input file foo that is embedded to a result as a binary
+   // blob, we define _binary_foo_{start,end,size} symbols, so that
+@@ -2080,8 +1861,8 @@
+ 
+ template <class ELFT> void ObjFile<ELFT>::parseLazy() {
+   const ArrayRef<typename ELFT::Sym> eSyms = this->getELFSyms<ELFT>();
+-  if (!symbols)
+-    symbols = std::make_unique<Symbol *[]>(numSymbols);
++  if (symbols.empty())
++    symbols.resize(ctx.arena(), numSymbols);
+ 
+   // resolve() may trigger this->extract() if an existing symbol is an undefined
+   // symbol. If that happens, this function has served its purpose, and we can
+@@ -2096,13 +1877,6 @@
    }
  }
  
@@ -1368,7 +1877,17 @@
  } // namespace llvm
  
  namespace lld {
-@@ -61,7 +58,6 @@
+@@ -53,15 +50,14 @@
+   Ctx &ctx;
+ 
+ protected:
+-  std::unique_ptr<Symbol *[]> symbols;
++  ArenaVector<Symbol *> symbols;
+   size_t numSymbols = 0;
+-  SmallVector<InputSectionBase *, 0> sections;
++  ArenaVector<InputSectionBase *> sections;
+ 
+ public:
    enum Kind : uint8_t {
      ObjKind,
      SharedKind,
@@ -1376,27 +1895,51 @@
      BinaryKind,
      InternalKind,
    };
-@@ -90,14 +86,12 @@
+@@ -90,15 +86,13 @@
    // Returns object file symbols. It is a runtime error to call this
    // function on files of other types.
    ArrayRef<Symbol *> getSymbols() const {
 -    assert(fileKind == BinaryKind || fileKind == ObjKind ||
 -           fileKind == BitcodeKind);
+-    return {symbols.get(), numSymbols};
 +    assert(fileKind == BinaryKind || fileKind == ObjKind);
-     return {symbols.get(), numSymbols};
++    return {symbols.data(), numSymbols};
    }
  
    MutableArrayRef<Symbol *> getMutableSymbols() {
 -    assert(fileKind == BinaryKind || fileKind == ObjKind ||
 -           fileKind == BitcodeKind);
+-    return {symbols.get(), numSymbols};
 +    assert(fileKind == BinaryKind || fileKind == ObjKind);
-     return {symbols.get(), numSymbols};
++    return {symbols.data(), numSymbols};
    }
  
-@@ -326,18 +320,6 @@
-   SmallVector<uint32_t, 0> keptGroups;
- };
+   Symbol &getSymbol(uint32_t symbolIndex) const {
+@@ -184,14 +178,14 @@
+   ArrayRef<Symbol *> getLocalSymbols() {
+     if (numSymbols == 0)
+       return {};
+-    return llvm::ArrayRef(symbols.get() + 1, firstGlobal - 1);
++    return llvm::ArrayRef(symbols.data() + 1, firstGlobal - 1);
+   }
+   ArrayRef<Symbol *> getGlobalSymbols() {
+-    return llvm::ArrayRef(symbols.get() + firstGlobal,
++    return llvm::ArrayRef(symbols.data() + firstGlobal,
+                           numSymbols - firstGlobal);
+   }
+   MutableArrayRef<Symbol *> getMutableGlobalSymbols() {
+-    return llvm::MutableArrayRef(symbols.get() + firstGlobal,
++    return llvm::MutableArrayRef(symbols.data() + firstGlobal,
+                                      numSymbols - firstGlobal);
+   }
  
+@@ -323,19 +317,7 @@
+ 
+   // Section indices of kept SHT_GROUP sections, recorded by parse() in
+   // ascending order, to be used by the parallel initializeSections().
+-  SmallVector<uint32_t, 0> keptGroups;
+-};
+-
 -class BitcodeFile : public InputFile {
 -public:
 -  BitcodeFile(Ctx &, MemoryBufferRef m, StringRef archiveName,
@@ -1407,11 +1950,10 @@
 -  void postParse();
 -  std::unique_ptr<llvm::lto::InputFile> obj;
 -  std::vector<bool> keptComdats;
--};
--
++  ArenaVector<uint32_t> keptGroups;
+ };
+ 
  // .so file.
- class SharedFile : public ELFFileBase {
- public:
 @@ -392,8 +374,6 @@
                                             StringRef archiveName = "",
                                             bool lazy = false);
@@ -1421,6 +1963,1004 @@
  // Name of embedded unoptimized dynamic debug input/output section.
  constexpr StringRef dynDbgSecName = ".debug_llvm_dyndbg";
  } // namespace elf
+--- a/lld/ELF/InputSection.cpp
++++ b/lld/ELF/InputSection.cpp
+@@ -1358,6 +1358,8 @@
+   relocate<ELFT>(ctx, buf, buf + content().size());
+ }
+ 
++void InputSectionBase::growRelocs() { relocations.grow(getCtx().arena()); }
++
+ void InputSection::replace(InputSection *other) {
+   addralign = std::max(addralign, other->addralign);
+ 
+@@ -1379,14 +1381,14 @@
+ // This function splits an input section into records and returns them.
+ // In rare cases (.eh_frame pieces are reordered by a linker script), the
+ // relocations may be unordered.
+-template <class ELFT> void EhInputSection::split() {
++template <class ELFT> void EhInputSection::split(Arena &arena) {
+   const RelsOrRelas<ELFT> elfRels = relsOrRelas<ELFT>();
+   if (elfRels.areRelocsCrel())
+-    preprocessRelocs<ELFT>(elfRels.crels);
++    preprocessRelocs<ELFT>(arena, elfRels.crels);
+   else if (elfRels.areRelocsRel())
+-    preprocessRelocs<ELFT>(elfRels.rels);
++    preprocessRelocs<ELFT>(arena, elfRels.rels);
+   else
+-    preprocessRelocs<ELFT>(elfRels.relas);
++    preprocessRelocs<ELFT>(arena, elfRels.relas);
+ 
+   // The loop below expects the relocations to be sorted by offset.
+   auto cmp = [](const Relocation &a, const Relocation &b) {
+@@ -1395,6 +1397,20 @@
+   if (!llvm::is_sorted(rels, cmp))
+     llvm::stable_sort(rels, cmp);
+ 
++  // Count the CIEs and FDEs so that cies and fdes are allocated once.
++  size_t numCies = 0, numFdes = 0;
++  for (ArrayRef<uint8_t> d = content(); d.size() >= 4;) {
++    uint64_t size = endian::read32<ELFT::Endianness>(d.data());
++    if (size == 0 || size + 4 > d.size())
++      break;
++    ++(size < 4 || endian::read32<ELFT::Endianness>(d.data() + 4) == 0
++           ? numCies
++           : numFdes);
++    d = d.slice(size + 4);
++  }
++  cies.reserve(arena, numCies);
++  fdes.reserve(arena, numFdes);
++
+   ArrayRef<uint8_t> d = content();
+   const char *msg = nullptr;
+   unsigned relI = 0;
+@@ -1406,7 +1422,6 @@
+     uint64_t size = endian::read32<ELFT::Endianness>(d.data());
+     if (size == 0) // ZERO terminator
+       break;
+-    uint32_t id = endian::read32<ELFT::Endianness>(d.data() + 4);
+     size += 4;
+     if (LLVM_UNLIKELY(size > d.size())) {
+       // If it is 0xFFFFFFFF, the next 8 bytes contain the size instead,
+@@ -1416,6 +1431,8 @@
+                 : "CIE/FDE ends past the end of the section";
+       break;
+     }
++    // A record too small to hold an ID is treated as a CIE, which reports it.
++    uint32_t id = size < 8 ? 0 : endian::read32<ELFT::Endianness>(d.data() + 4);
+ 
+     // Find the first relocation that points to [off,off+size). Relocations
+     // have been sorted by r_offset.
+@@ -1426,7 +1443,7 @@
+     if (relI != rels.size() && rels[relI].offset < off + size)
+       firstRel = relI;
+     if (id == 0) {
+-      cies.emplace_back(off, size, firstRel, -1);
++      cies.pushBackAssumeCapacity(EhSectionPiece(off, size, firstRel, -1));
+     } else {
+       auto cieOff = off + 4 - id;
+       auto it = partition_point(
+@@ -1435,7 +1452,8 @@
+         msg = "invalid CIE reference";
+         break;
+       }
+-      fdes.emplace_back(off, size, firstRel, it - cies.begin());
++      fdes.pushBackAssumeCapacity(
++          EhSectionPiece(off, size, firstRel, it - cies.begin()));
+     }
+     d = d.slice(size);
+   }
+@@ -1445,9 +1463,9 @@
+ }
+ 
+ template <class ELFT, class RelTy>
+-void EhInputSection::preprocessRelocs(Relocs<RelTy> elfRels) {
++void EhInputSection::preprocessRelocs(Arena &arena, Relocs<RelTy> elfRels) {
+   Ctx &ctx = file->ctx;
+-  rels.reserve(elfRels.size());
++  rels.reserve(arena, elfRels.size());
+   for (auto rel : elfRels) {
+     uint64_t offset = rel.r_offset;
+     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
+@@ -1457,7 +1475,7 @@
+         RelTy::HasAddend
+             ? getAddend<ELFT>(rel)
+             : ctx.target->getImplicitAddend(content().data() + offset, type);
+-    rels.push_back({expr, type, offset, addend, &sym});
++    rels.pushBackAssumeCapacity({expr, type, offset, addend, &sym});
+   }
+ }
+ 
+@@ -1487,39 +1505,45 @@
+ 
+ // Split SHF_STRINGS section. Such section is a sequence of
+ // null-terminated strings.
+-void MergeInputSection::splitStrings(StringRef s, size_t entSize) {
++void MergeInputSection::splitStrings(Arena &arena, StringRef s,
++                                     size_t entSize) {
+   const bool live = !(flags & SHF_ALLOC) || !getCtx().arg.gcSections;
+   const char *p = s.data(), *end = s.data() + s.size();
+   if (!std::all_of(end - entSize, end, [](char c) { return c == 0; })) {
+     Err(getCtx()) << this << ": string is not null terminated";
+-    pieces.emplace_back(entSize, 0, false);
++    pieces.emplace_back(arena, entSize, 0, false);
+     return;
+   }
+   if (entSize == 1) {
+     // Optimize the common case.
+     do {
+       size_t size = strlen(p);
+-      pieces.emplace_back(p - s.begin(), xxh3_64bits(StringRef(p, size)), live);
++      pieces.emplace_back(arena, p - s.begin(), xxh3_64bits(StringRef(p, size)),
++                          live);
+       p += size + 1;
+     } while (p != end);
+   } else {
+     do {
+       size_t size = findNull(StringRef(p, end - p), entSize);
+-      pieces.emplace_back(p - s.begin(), xxh3_64bits(StringRef(p, size)), live);
++      pieces.emplace_back(arena, p - s.begin(), xxh3_64bits(StringRef(p, size)),
++                          live);
+       p += size + entSize;
+     } while (p != end);
+   }
++  // pieces is the most recent allocation of arena, so it grew in place and can
++  // return its unused capacity.
++  pieces.shrinkToFit(arena);
+ }
+ 
+ // Split non-SHF_STRINGS section. Such section is a sequence of
+ // fixed size records.
+-void MergeInputSection::splitNonStrings(ArrayRef<uint8_t> data,
++void MergeInputSection::splitNonStrings(Arena &arena, ArrayRef<uint8_t> data,
+                                         size_t entSize) {
+   size_t size = data.size();
+   assert((size % entSize) == 0);
+   const bool live = !(flags & SHF_ALLOC) || !getCtx().arg.gcSections;
+ 
+-  pieces.resize_for_overwrite(size / entSize);
++  pieces.resize_for_overwrite(arena, size / entSize);
+   for (size_t i = 0, j = 0; i != size; i += entSize, j++)
+     pieces[j] = {i, (uint32_t)xxh3_64bits(data.slice(i, entSize)), live};
+ }
+@@ -1542,15 +1566,15 @@
+ // that need to be linked. This is responsible to split section contents
+ // into small chunks for further processing.
+ //
+-// Note that this function is called from parallelForEach. This must be
+-// thread-safe (i.e. no memory allocation from the pools).
+-void MergeInputSection::splitIntoPieces() {
++// Note that this function is called from parallelForEach. It allocates only
++// from arena, which belongs to the calling thread.
++void MergeInputSection::splitIntoPieces(Arena &arena) {
+   assert(pieces.empty());
+ 
+   if (flags & SHF_STRINGS)
+-    splitStrings(toStringRef(contentMaybeDecompress()), entsize);
++    splitStrings(arena, toStringRef(contentMaybeDecompress()), entsize);
+   else
+-    splitNonStrings(contentMaybeDecompress(), entsize);
++    splitNonStrings(arena, contentMaybeDecompress(), entsize);
+ }
+ 
+ SectionPiece &MergeInputSection::getSectionPiece(uint64_t offset) {
+@@ -1622,7 +1646,7 @@
+ template EhInputSection::EhInputSection(ObjFile<ELF64BE> &,
+                                         const ELF64BE::Shdr &, StringRef);
+ 
+-template void EhInputSection::split<ELF32LE>();
+-template void EhInputSection::split<ELF32BE>();
+-template void EhInputSection::split<ELF64LE>();
+-template void EhInputSection::split<ELF64BE>();
++template void EhInputSection::split<ELF32LE>(Arena &);
++template void EhInputSection::split<ELF32BE>(Arena &);
++template void EhInputSection::split<ELF64LE>(Arena &);
++template void EhInputSection::split<ELF64BE>(Arena &);
+--- a/lld/ELF/InputSection.h
++++ b/lld/ELF/InputSection.h
+@@ -262,9 +262,18 @@
+   // The native ELF reloc data type is not very convenient to handle.
+   // So we convert ELF reloc records to our own records in Relocations.cpp.
+   // This vector contains such "cooked" relocations.
+-  SmallVector<Relocation, 0> relocations;
++  ArenaVector<Relocation> relocations;
+ 
+-  void addReloc(const Relocation &r) { relocations.push_back(r); }
++  // Scanning reserves the raw relocation count, so only later appends (thunks,
++  // erratum patches, relaxation) grow the vector. The capacity check is
++  // separate from the append so that `r` never escapes to the slow path and
++  // is stored field by field.
++  void addReloc(const Relocation &r) {
++    if (LLVM_UNLIKELY(relocations.full()))
++      growRelocs();
++    relocations.pushBackAssumeCapacity(r);
++  }
++  void growRelocs();
+   MutableArrayRef<Relocation> relocs() { return relocations; }
+   ArrayRef<Relocation> relocs() const { return relocations; }
+ 
+@@ -335,7 +344,7 @@
+                     uint64_t entsize, ArrayRef<uint8_t> data);
+ 
+   static bool classof(const SectionBase *s) { return s->kind() == Merge; }
+-  void splitIntoPieces();
++  void splitIntoPieces(Arena &arena);
+ 
+   // Translate an offset in the input section to an offset in the parent
+   // MergeSyntheticSection. If the offset was pre-resolved by
+@@ -344,7 +353,7 @@
+ 
+   // Splittable sections are handled as a sequence of data
+   // rather than a single large blob of data.
+-  SmallVector<SectionPiece, 0> pieces;
++  ArenaVector<SectionPiece> pieces;
+ 
+   // Returns I'th piece's data. This function is very hot when
+   // string merging is enabled, so we want to inline.
+@@ -367,8 +376,8 @@
+   }
+ 
+ private:
+-  void splitStrings(StringRef s, size_t size);
+-  void splitNonStrings(ArrayRef<uint8_t> a, size_t size);
++  void splitStrings(Arena &arena, StringRef s, size_t size);
++  void splitNonStrings(Arena &arena, ArrayRef<uint8_t> a, size_t size);
+ };
+ 
+ struct EhSectionPiece {
+@@ -395,22 +404,23 @@
+   EhInputSection(ObjFile<ELFT> &f, const typename ELFT::Shdr &header,
+                  StringRef name);
+   static bool classof(const SectionBase *s) { return s->kind() == EHFrame; }
+-  template <class ELFT> void split();
+-  template <class ELFT, class RelTy> void preprocessRelocs(Relocs<RelTy> rels);
++  template <class ELFT> void split(Arena &arena);
++  template <class ELFT, class RelTy>
++  void preprocessRelocs(Arena &arena, Relocs<RelTy> rels);
+ 
+   // Splittable sections are handled as a sequence of data
+   // rather than a single large blob of data.
+-  SmallVector<EhSectionPiece, 0> cies, fdes;
++  ArenaVector<EhSectionPiece> cies, fdes;
+ 
+   SyntheticSection *getParent() const;
+   uint64_t getParentOffset(uint64_t offset) const;
+ 
+   // Preprocessed relocations in uniform format to avoid REL/RELA/CREL
+   // relocation format handling throughout the codebase.
+-  SmallVector<Relocation, 0> rels;
++  ArenaVector<Relocation> rels;
+ 
+   // For each CIE, the output offset of the identical CIE that is emitted.
+-  SmallVector<uint32_t, 0> cieOutputOffs;
++  ArenaVector<uint32_t> cieOutputOffs;
+ };
+ 
+ // This is a section that is added directly to an output section
+--- a/lld/ELF/Relocations.cpp
++++ b/lld/ELF/Relocations.cpp
+@@ -1139,7 +1139,7 @@
+                                  unsigned shard) {
+   RelocScan rs(ctx, &sec, shard);
+   // Many relocations end up in sec.relocations.
+-  sec.relocations.reserve(rels.size());
++  sec.relocations.reserve(ctx.arena(), rels.size());
+ 
+   for (const RelTy &rel : rels) {
+     RelType type = rel.getType(false);
+@@ -1164,7 +1164,7 @@
+ void RelocScan::scanEhSection(EhInputSection &s) {
+   sec = &s;
+   OffsetGetter getter(s);
+-  s.relocations.reserve(s.rels.size());
++  s.relocations.reserve(ctx.arena(), s.rels.size());
+   for (const Relocation &r : s.rels) {
+     // Ignore R_*_NONE and other marker relocations.
+     if (r.expr == R_NONE)
+@@ -1179,6 +1179,7 @@
+       continue;
+     process(r.expr, r.type, offset, *sym, r.addend);
+   }
++  s.relocations.shrinkToFit(ctx.arena());
+ }
+ 
+ void elf::scanRelocations(Ctx &ctx) {
+@@ -1198,8 +1199,10 @@
+           for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
+             if (s && s->kind() == SectionBase::Regular && s->isLive() &&
+                 (s->flags & SHF_ALLOC) &&
+-                !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
++                !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM)) {
+               ctx.target->scanSection(*s, shard);
++              s->relocations.shrinkToFit(ctx.arena());
++            }
+           return;
+         }
+         RelocScan scanner(ctx, nullptr, shard);
+@@ -1208,8 +1211,10 @@
+         ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
+         if (armExidx && armExidx->isLive())
+           for (InputSection *sec : armExidx->exidxSections)
+-            if (sec->isLive())
++            if (sec->isLive()) {
+               ctx.target->scanSection(*sec, shard);
++              sec->relocations.shrinkToFit(ctx.arena());
++            }
+       });
+ }
+ 
+@@ -1940,7 +1945,10 @@
+   // InputSectionDescription as the caller.
+   forEachInputSectionDescription(
+       outputSections, [&](OutputSection *os, InputSectionDescription *isd) {
+-        for (InputSection *isec : isd->sections)
++        for (InputSection *isec : isd->sections) {
++          // Thunk creation must not add relocations to isec while rel refers
++          // to one of them.
++          isec->relocations.freeze();
+           for (Relocation &rel : isec->relocs()) {
+             uint64_t src = isec->getVA(rel.offset);
+ 
+@@ -1980,6 +1988,8 @@
+             if (ctx.arg.emachine != EM_MIPS)
+               rel.addend = -getPCBias(ctx, *isec, rel);
+           }
++          isec->relocations.unfreeze();
++        }
+ 
+         for (auto &p : isd->thunkSections) {
+           // Sort in pass 0, which creates most thunks.
+--- a/lld/ELF/SyntheticSections.cpp
++++ b/lld/ELF/SyntheticSections.cpp
+@@ -87,7 +87,7 @@
+   auto *sec =
+       make<MergeInputSection>(ctx, ".comment", SHT_PROGBITS,
+                               SHF_MERGE | SHF_STRINGS, 1, getVersion(ctx));
+-  sec->splitIntoPieces();
++  sec->splitIntoPieces(ctx.arena());
+   return sec;
+ }
+ 
+@@ -284,7 +284,8 @@
+   for (EhInputSection *sec : sections) {
+     if (!sec->isLive())
+       continue;
+-    for (EhSectionPiece &cie : sec->cies) {
++    sec->cieOutputOffs.resize_for_overwrite(ctx.arena(), sec->cies.size());
++    for (auto [i, cie] : llvm::enumerate(sec->cies)) {
+       Symbol *personality = nullptr;
+       if (cie.firstRelocation != unsigned(-1))
+         personality = sec->rels[cie.firstRelocation].sym;
+@@ -299,7 +300,7 @@
+         if (enc != DW_EH_PE_absptr && enc != DW_EH_PE_pcrel)
+           Err(ctx) << "unknown FDE size encoding";
+       }
+-      sec->cieOutputOffs.push_back(it->second);
++      sec->cieOutputOffs[i] = it->second;
+     }
+   }
+ 
+@@ -2037,31 +2038,89 @@
+ // global, or a thunk/errata patch added later). Move these after the per-file
+ // groups, behind the synthetic STT_FILE synthSttFileSym.
+ void SymbolTableBaseSection::sortSymTabSymbols() {
+-  MapVector<InputFile *, SmallVector<SymbolTableEntry, 0>> fileToLocals;
+-  SmallVector<SymbolTableEntry, 0> localized, globals;
+-  SymbolTableEntry fileEntry{};
+-  for (size_t i = 0, e = symbols.size(); i != e; ++i) {
+-    const SymbolTableEntry &s = symbols[i];
+-    if (!s.sym->isLocal())
+-      globals.push_back(s);
+-    else if (s.sym == synthSttFileSym)
+-      fileEntry = s;
+-    else if (synthSttFileSym && i >= firstGlobalIdx)
+-      localized.push_back(s);
+-    else
+-      fileToLocals[s.sym->file].push_back(s);
++  Arena &temp = ctx.temp();
++  ArenaScope tempScope(temp);
++  const size_t n = symbols.size();
++
++  // Fast path for the layout that demoteAndCopyLocalSymbols and
++  // maybeAddSttFile create: locals grouped by file before firstGlobalIdx, then
++  // localized symbols, globals and synthSttFileSym interleaved. Partition the
++  // tail stably in place, moving only the globals out of line. Each localized
++  // entry is written one slot late so that synthSttFileSym can lead them.
++  if (synthSttFileSym && firstGlobalIdx < n) {
++    size_t fileIdx = n;
++    while (fileIdx != firstGlobalIdx &&
++           symbols[fileIdx - 1].sym != synthSttFileSym)
++      --fileIdx;
++    bool grouped = fileIdx != firstGlobalIdx;
++    DenseSet<InputFile *> seen;
++    for (size_t i = 0; grouped && i != firstGlobalIdx; ++i) {
++      Symbol *sym = symbols[i].sym;
++      grouped =
++          sym->isLocal() && ((i && sym->file == symbols[i - 1].sym->file) ||
++                             seen.insert(sym->file).second);
++    }
++    if (grouped) {
++      ArenaVector<SymbolTableEntry> globals;
++      SymbolTableEntry carry = symbols[fileIdx - 1];
++      size_t w = firstGlobalIdx;
++      for (size_t i = firstGlobalIdx; i != n; ++i) {
++        SymbolTableEntry e = symbols[i];
++        if (!e.sym->isLocal())
++          globals.push_back(temp, e);
++        else if (e.sym != synthSttFileSym)
++          symbols[w++] = std::exchange(carry, e);
++      }
++      symbols[w++] = carry;
++      getParent()->info = w + 1;
++      std::copy(globals.begin(), globals.end(), symbols.begin() + w);
++      return;
++    }
+   }
+ 
+-  auto i = symbols.begin();
+-  for (auto &p : fileToLocals)
+-    for (SymbolTableEntry &entry : p.second)
+-      *i++ = entry;
+-  if (synthSttFileSym) {
+-    *i++ = fileEntry;
+-    i = std::copy(localized.begin(), localized.end(), i);
++  // General case: a stable counting sort by group key, with one group per
++  // file in order of first appearance, then synthSttFileSym, the localized
++  // symbols and the globals.
++  enum : uint32_t { SttFile = UINT32_MAX - 2, Localized, Global };
++  ArenaVector<uint32_t> keys, counts;
++  keys.resize_for_overwrite(temp, n);
++  DenseMap<InputFile *, uint32_t> fileToKey;
++  uint32_t numSpecial[3] = {};
++  for (size_t i = 0; i != n; ++i) {
++    Symbol *sym = symbols[i].sym;
++    uint32_t key;
++    if (!sym->isLocal()) {
++      key = Global;
++    } else if (sym == synthSttFileSym) {
++      key = SttFile;
++    } else if (synthSttFileSym && i >= firstGlobalIdx) {
++      key = Localized;
++    } else if (i && keys[i - 1] < SttFile &&
++               sym->file == symbols[i - 1].sym->file) {
++      key = keys[i - 1];
++    } else {
++      auto [it, inserted] = fileToKey.try_emplace(sym->file, counts.size());
++      if (inserted)
++        counts.push_back(temp, 0);
++      key = it->second;
++    }
++    ++(key >= SttFile ? numSpecial[key - SttFile] : counts[key]);
++    keys[i] = key;
++  }
++  uint32_t off = 0;
++  for (uint32_t &c : counts)
++    off += std::exchange(c, off);
++  uint32_t specialOff[3];
++  for (size_t k = 0; k != 3; ++k)
++    specialOff[k] = off, off += numSpecial[k];
++  ArenaVector<SymbolTableEntry> sorted;
++  sorted.resize_for_overwrite(temp, n);
++  for (size_t i = 0; i != n; ++i) {
++    uint32_t k = keys[i];
++    sorted[k >= SttFile ? specialOff[k - SttFile]++ : counts[k]++] = symbols[i];
+   }
+-  getParent()->info = i - symbols.begin() + 1;
+-  std::copy(globals.begin(), globals.end(), i);
++  std::copy(sorted.begin(), sorted.end(), symbols.begin());
++  getParent()->info = n - numSpecial[Global - SttFile] + 1;
+ }
+ 
+ // A symbol converted to STB_LOCAL cannot be reliably attributed to a file:
+@@ -2648,6 +2707,62 @@
+   return h;
+ }
+ 
++namespace {
++// For k bytes, computeGdbHash multiplies the hash by mul[k] and subtracts
++// bias[k] in total.
++struct GdbHashTables {
++  uint32_t mul[9], bias[9];
++  constexpr GdbHashTables() : mul(), bias() {
++    mul[0] = 1;
++    for (int i = 1; i <= 8; ++i) {
++      mul[i] = mul[i - 1] * 67;
++      bias[i] = bias[i - 1] + 113 * mul[i - 1];
++    }
++  }
++};
++} // namespace
++static constexpr GdbHashTables gdbHashTables;
++
++// Return the sum of toLower(c_i) * 67^(7-i) over the 8 bytes of x as chars
++// (signed or not, like computeGdbHash), lowercasing all bytes at once. NUL
++// bytes contribute nothing.
++static uint32_t gdbHash8(uint64_t x) {
++  constexpr uint64_t ones = 0x0101010101010101;
++  uint64_t low7 = x & (ones * 0x7f);
++  uint64_t upper = (low7 + ones * (0x80 - 'A')) &
++                   ~(low7 + ones * (0x80 - 'Z' - 1)) & ~x & (ones * 0x80);
++  x |= upper >> 2;
++  const uint32_t *m = gdbHashTables.mul;
++  auto c = [&](int i) -> uint32_t { return char(x >> (8 * i)); };
++  return ((c(0) * m[7] + c(1) * m[6]) + (c(2) * m[5] + c(3) * m[4])) +
++         ((c(4) * m[3] + c(5) * m[2]) + (c(6) * m[1] + c(7)));
++}
++
++// Hash the NUL-terminated string at p like computeGdbHash, eight bytes at a
++// time, and return its end. Stop at `end` if there is no NUL before it.
++static LLVM_ATTRIBUTE_ALWAYS_INLINE const char *
++hashGdbName(const char *p, const char *end, const char *bufEnd,
++            uint32_t &hash) {
++  constexpr uint64_t ones = 0x0101010101010101;
++  const GdbHashTables &t = gdbHashTables;
++  uint32_t h = 0;
++  for (; p < end && bufEnd - p >= 8; p += 8) {
++    uint64_t x = endian::read64le(p);
++    if (uint64_t zero = (x - ones) & ~x & (ones * 0x80)) {
++      unsigned k = llvm::countr_zero(zero) / 8;
++      if (k)
++        h = h * t.mul[k] + gdbHash8(x << (64 - 8 * k)) - t.bias[k];
++      hash = h;
++      return p + k;
++    }
++    h = h * t.mul[8] + gdbHash8(x) - t.bias[8];
++  }
++  for (; p < end && *p; ++p)
++    h = h * 67 + toLower(*p) - 113;
++  hash = h;
++  return p;
++}
++
+ // 4-byte alignment ensures that values in the hash lookup table and the name
+ // table are aligned.
+ DebugNamesBaseSection::DebugNamesBaseSection(Ctx &ctx)
+@@ -3289,48 +3404,145 @@
+   return ret;
+ }
+ 
++// Parse a well-formed 32-bit DWARF .debug_gnu_pub{names,types} section
++// directly into `ret`, computing each name's hash while finding its end.
++// Return false on anything unusual, and let DWARFDebugPubTable handle it.
++template <class ELFT>
++static bool
++readGnuPubFast(const LLDDwarfObj<ELFT> &obj, const LLDDWARFSection &pub,
++               const SmallVectorImpl<GdbIndexSection::CuEntry> &cus,
++               SmallVectorImpl<GdbIndexSection::NameAttrEntry> &ret) {
++  constexpr endianness e = ELFT::Endianness;
++  DWARFDataExtractor data(obj, pub, e == endianness::little,
++                          ELFT::Is64Bits ? 8 : 4);
++  const char *buf = pub.Data.data();
++  const uint64_t size = pub.Data.size();
++  for (uint64_t off = 0; off != size;) {
++    // unit_length, version, debug_info_offset and debug_info_length.
++    if (size - off < 14)
++      return false;
++    uint64_t len = endian::read32<e>(buf + off);
++    if (len < 10 || len > size - off - 4)
++      return false;
++    const uint64_t end = off + 4 + len;
++    uint64_t c = off + 6;
++    uint64_t cuOffset = data.getRelocatedValue(4, &c);
++    c += 4;
++    uint32_t cuIdx = llvm::partition_point(cus,
++                                           [&](GdbIndexSection::CuEntry cu) {
++                                             return cu.cuOffset < cuOffset;
++                                           }) -
++                     cus.begin();
++    for (;;) {
++      // A 4-byte DIE offset, or 0 to terminate the set.
++      if (end - c < 4)
++        return false;
++      uint32_t dieRef = endian::read32<e>(buf + c);
++      c += 4;
++      if (dieRef == 0)
++        break;
++      // A descriptor byte and a NUL-terminated name.
++      if (end - c < 2)
++        return false;
++      uint8_t desc = buf[c++];
++      const char *name = buf + c;
++      uint32_t h;
++      const char *nul = hashGdbName(name, buf + end, buf + size, h);
++      if (nul >= buf + end)
++        return false;
++      c = nul + 1 - buf;
++      ret.push_back({CachedHashStringRef(StringRef(name, nul - name), h),
++                     uint32_t(desc & 0xf0) << 24 | cuIdx});
++    }
++    if (c != end)
++      return false;
++    off = end;
++  }
++  return true;
++}
++
++// .gdb_index symbols are sharded by the high bits of the name hash, so that
++// shards can be built in parallel.
++static constexpr size_t gdbNumShards = 32;
++static size_t getGdbShard(const GdbIndexSection::NameAttrEntry &e) {
++  return e.name.hash() >> (32 - llvm::countr_zero(gdbNumShards));
++}
++
++namespace {
++// The name entries of one file, grouped by shard: those of shard i are
++// entries[shardBegin[i], shardBegin[i + 1]).
++struct GdbNameEntries {
++  ArenaVector<GdbIndexSection::NameAttrEntry> entries;
++  uint32_t shardBegin[gdbNumShards + 1];
++};
++} // namespace
++
++// Read a file's name entries into the reusable buffer `scratch`, then copy them
++// into `arena` grouped by shard, so that each shard's builder reads only its
++// own entries.
+ template <class ELFT>
+-static SmallVector<GdbIndexSection::NameAttrEntry, 0>
+-readPubNamesAndTypes(Ctx &ctx, const LLDDwarfObj<ELFT> &obj,
++static GdbNameEntries
++readPubNamesAndTypes(Ctx &ctx, Arena &arena,
++                     SmallVectorImpl<GdbIndexSection::NameAttrEntry> &scratch,
++                     const LLDDwarfObj<ELFT> &obj,
+                      const SmallVectorImpl<GdbIndexSection::CuEntry> &cus) {
+   const LLDDWARFSection &pubNames = obj.getGnuPubnamesSection();
+   const LLDDWARFSection &pubTypes = obj.getGnuPubtypesSection();
+ 
+-  SmallVector<GdbIndexSection::NameAttrEntry, 0> ret;
+-  for (const LLDDWARFSection *pub : {&pubNames, &pubTypes}) {
+-    DWARFDataExtractor data(obj, *pub, ELFT::Endianness == endianness::little,
+-                            ELFT::Is64Bits ? 8 : 4);
+-    DWARFDebugPubTable table;
+-    table.extract(data, /*GnuStyle=*/true, [&](Error e) {
+-      Warn(ctx) << pub->sec << ": " << std::move(e);
+-    });
+-    for (const DWARFDebugPubTable::Set &set : table.getData()) {
+-      // The value written into the constant pool is kind << 24 | cuIndex. As we
+-      // don't know how many compilation units precede this object to compute
+-      // cuIndex, we compute (kind << 24 | cuIndexInThisObject) instead, and add
+-      // the number of preceding compilation units later.
+-      uint32_t i = llvm::partition_point(cus,
+-                                         [&](GdbIndexSection::CuEntry cu) {
+-                                           return cu.cuOffset < set.Offset;
+-                                         }) -
+-                   cus.begin();
+-      for (const DWARFDebugPubTable::Entry &ent : set.Entries)
+-        ret.push_back({{ent.Name, computeGdbHash(ent.Name)},
+-                       (ent.Descriptor.toBits() << 24) | i});
++  scratch.clear();
++  if (!readGnuPubFast<ELFT>(obj, pubNames, cus, scratch) ||
++      !readGnuPubFast<ELFT>(obj, pubTypes, cus, scratch)) {
++    scratch.clear();
++    for (const LLDDWARFSection *pub : {&pubNames, &pubTypes}) {
++      DWARFDataExtractor data(obj, *pub, ELFT::Endianness == endianness::little,
++                              ELFT::Is64Bits ? 8 : 4);
++      DWARFDebugPubTable table;
++      table.extract(data, /*GnuStyle=*/true, [&](Error e) {
++        Warn(ctx) << pub->sec << ": " << std::move(e);
++      });
++      for (const DWARFDebugPubTable::Set &set : table.getData()) {
++        // The value written into the constant pool is kind << 24 | cuIndex. As
++        // we don't know how many compilation units precede this object to
++        // compute cuIndex, we compute (kind << 24 | cuIndexInThisObject)
++        // instead, and add the number of preceding compilation units later.
++        uint32_t i = llvm::partition_point(cus,
++                                           [&](GdbIndexSection::CuEntry cu) {
++                                             return cu.cuOffset < set.Offset;
++                                           }) -
++                     cus.begin();
++        for (const DWARFDebugPubTable::Entry &ent : set.Entries)
++          scratch.push_back({{ent.Name, computeGdbHash(ent.Name)},
++                             (ent.Descriptor.toBits() << 24) | i});
++      }
+     }
+   }
++
++  // A stable counting sort by shard.
++  GdbNameEntries ret;
++  uint32_t pos[gdbNumShards] = {};
++  for (const GdbIndexSection::NameAttrEntry &e : scratch)
++    ++pos[getGdbShard(e)];
++  uint32_t off = 0;
++  for (size_t i = 0; i != gdbNumShards; ++i) {
++    ret.shardBegin[i] = off;
++    off += std::exchange(pos[i], off);
++  }
++  ret.shardBegin[gdbNumShards] = off;
++  ret.entries.resize_for_overwrite(arena, scratch.size());
++  for (const GdbIndexSection::NameAttrEntry &e : scratch)
++    ret.entries[pos[getGdbShard(e)]++] = e;
+   return ret;
+ }
+ 
+ // Create a list of symbols from a given list of symbol names and types
+-// by uniquifying them by name.
+-static std::pair<SmallVector<GdbIndexSection::GdbSymbol, 0>, size_t>
+-createSymbols(
+-    Ctx &ctx,
+-    ArrayRef<SmallVector<GdbIndexSection::NameAttrEntry, 0>> nameAttrs,
+-    const SmallVector<GdbIndexSection::GdbChunk, 0> &chunks) {
++// by uniquifying them by name. The CU vectors are concatenated into cuVectors.
++static std::pair<ArenaVector<GdbIndexSection::GdbSymbol>, size_t>
++createSymbols(Ctx &ctx, ArrayRef<GdbNameEntries> nameAttrs,
++              const SmallVector<GdbIndexSection::GdbChunk, 0> &chunks,
++              SmallVector<uint32_t, 0> &cuVectors) {
+   using GdbSymbol = GdbIndexSection::GdbSymbol;
+   using NameAttrEntry = GdbIndexSection::NameAttrEntry;
++  constexpr size_t numShards = gdbNumShards;
+ 
+   // For each chunk, compute the number of compilation units preceding it.
+   uint32_t cuIdx = 0;
+@@ -3342,64 +3554,95 @@
+ 
+   // Collect the compilation unitss for each unique name. Speed it up using
+   // multi-threading as the number of symbols can be in the order of millions.
+-  // Shard GdbSymbols by hash's high bits.
+-  constexpr size_t numShards = 32;
+-  const size_t concurrency =
+-      llvm::bit_floor(std::min<size_t>(ctx.arg.threadCount, numShards));
+-  const size_t shift = 32 - llvm::countr_zero(numShards);
+-  auto map =
+-      std::make_unique<DenseMap<CachedHashStringRef, size_t>[]>(numShards);
+-  auto symbols = std::make_unique<SmallVector<GdbSymbol, 0>[]>(numShards);
+-  parallelFor(0, concurrency, [&](size_t threadId) {
+-    uint32_t i = 0;
+-    for (ArrayRef<NameAttrEntry> entries : nameAttrs) {
+-      for (const NameAttrEntry &ent : entries) {
+-        size_t shardId = ent.name.hash() >> shift;
+-        if ((shardId & (concurrency - 1)) != threadId)
+-          continue;
+-
++  // Each shard records (symbol index, CU vector element) pairs, which are
++  // grouped by symbol below.
++  struct SymCu {
++    uint32_t symIdx, cu;
++  };
++  struct alignas(64) Shard {
++    SmallVector<GdbSymbol, 0> symbols;
++    ArenaVector<SymCu> pairs;
++  };
++  auto shards = std::make_unique<Shard[]>(numShards);
++  parallelFor(0, numShards, [&](size_t shardId) {
++    Shard &sh = shards[shardId];
++    size_t numEntries = 0;
++    for (const GdbNameEntries &f : nameAttrs)
++      numEntries += f.shardBegin[shardId + 1] - f.shardBegin[shardId];
++    sh.pairs.resize_for_overwrite(ctx.temp(), numEntries);
++    auto *out = sh.pairs.begin();
++    DenseMap<CachedHashStringRef, size_t> map;
++    for (auto [i, f] : llvm::enumerate(nameAttrs)) {
++      for (const NameAttrEntry &ent :
++           ArrayRef(f.entries.begin() + f.shardBegin[shardId],
++                    f.entries.begin() + f.shardBegin[shardId + 1])) {
+         uint32_t v = ent.cuIndexAndAttrs + cuIdxs[i];
+-        auto [it, inserted] =
+-            map[shardId].try_emplace(ent.name, symbols[shardId].size());
++        auto [it, inserted] = map.try_emplace(ent.name, sh.symbols.size());
+         if (inserted)
+-          symbols[shardId].push_back({ent.name, {v}, 0, 0});
+-        else
+-          symbols[shardId][it->second].cuVector.push_back(v);
++          sh.symbols.push_back({ent.name, 0, 0, 0, 0});
++        ++sh.symbols[it->second].cuCount;
++        *out++ = {uint32_t(it->second), v};
+       }
+-      ++i;
+     }
+   });
+ 
+-  size_t numSymbols = 0;
+-  for (ArrayRef<GdbSymbol> v : ArrayRef(symbols.get(), numShards))
+-    numSymbols += v.size();
+-
+-  // The return type is a flattened vector, so we'll copy each vector
+-  // contents to Ret.
+-  SmallVector<GdbSymbol, 0> ret;
+-  ret.reserve(numSymbols);
+-  for (SmallVector<GdbSymbol, 0> &vec :
+-       MutableArrayRef(symbols.get(), numShards))
+-    for (GdbSymbol &sym : vec)
+-      ret.push_back(std::move(sym));
+-
+-  // CU vectors and symbol names are adjacent in the output file.
+-  // We can compute their offsets in the output file now.
+-  size_t off = 0;
+-  for (GdbSymbol &sym : ret) {
+-    sym.cuVectorOff = off;
+-    off += (sym.cuVector.size() + 1) * 4;
+-  }
+-  for (GdbSymbol &sym : ret) {
+-    sym.nameOff = off;
+-    off += sym.name.size() + 1;
+-  }
++  // Group the pairs by symbol with a stable counting sort. Also sum the sizes
++  // of each shard's CU vectors and names in the constant pool.
++  size_t symBase[numShards + 1], cuBase[numShards + 1];
++  symBase[0] = cuBase[0] = 0;
++  for (size_t i = 0; i != numShards; ++i) {
++    symBase[i + 1] = symBase[i] + shards[i].symbols.size();
++    cuBase[i + 1] = cuBase[i] + shards[i].pairs.size();
++  }
++  cuVectors.resize_for_overwrite(cuBase[numShards]);
++  size_t cuBytes[numShards], nameBytes[numShards];
++  parallelFor(0, numShards, [&](size_t shardId) {
++    Shard &sh = shards[shardId];
++    // Set cuBegin to the end of each CU vector, then fill the CU vectors
++    // backwards so that cuBegin ends up at the start.
++    uint32_t end = cuBase[shardId];
++    size_t names = 0;
++    for (GdbSymbol &sym : sh.symbols) {
++      end += sym.cuCount;
++      sym.cuBegin = end;
++      names += sym.name.size() + 1;
++    }
++    for (auto [symIdx, v] : llvm::reverse(sh.pairs))
++      cuVectors[--sh.symbols[symIdx].cuBegin] = v;
++    cuBytes[shardId] = (sh.symbols.size() + sh.pairs.size()) * 4;
++    nameBytes[shardId] = names;
++  });
++
++  // Concatenate the shards. CU vectors and symbol names are adjacent in the
++  // output file, so their offsets can be computed now.
++  size_t cuOff[numShards], nameOff[numShards], off = 0;
++  for (size_t i = 0; i != numShards; ++i) {
++    cuOff[i] = off;
++    off += cuBytes[i];
++  }
++  for (size_t i = 0; i != numShards; ++i) {
++    nameOff[i] = off;
++    off += nameBytes[i];
++  }
++  ArenaVector<GdbSymbol> ret;
++  ret.resize_for_overwrite(ctx.arena(), symBase[numShards]);
++  parallelFor(0, numShards, [&](size_t shardId) {
++    size_t c = cuOff[shardId], n = nameOff[shardId];
++    GdbSymbol *out = ret.data() + symBase[shardId];
++    for (GdbSymbol sym : shards[shardId].symbols) {
++      sym.cuVectorOff = c;
++      c += (size_t(sym.cuCount) + 1) * 4;
++      sym.nameOff = n;
++      n += sym.name.size() + 1;
++      *out++ = sym;
++    }
++  });
+   // If off overflows, the last symbol's nameOff likely overflows.
+   if (!isUInt<32>(off))
+     Err(ctx) << "--gdb-index: constant pool size (" << off
+              << ") exceeds UINT32_MAX";
+ 
+-  return {ret, off};
++  return {std::move(ret), off};
+ }
+ 
+ // Returns a newly-created .gdb_index section.
+@@ -3432,8 +3675,16 @@
+     return !s->isLive();
+   });
+ 
++  // The name entries are temporaries that createSymbols consumes.
++  TempScope tempScope(ctx);
+   SmallVector<GdbChunk, 0> chunks(files.size());
+-  SmallVector<SmallVector<NameAttrEntry, 0>, 0> nameAttrs(files.size());
++  SmallVector<GdbNameEntries, 0> nameAttrs(files.size());
++  // A reusable parse buffer for each thread, cache-line padded to avoid false
++  // sharing.
++  struct alignas(64) Scratch {
++    SmallVector<NameAttrEntry, 0> v;
++  };
++  auto scratch = std::make_unique<Scratch[]>(ctx.numArenas);
+ 
+   parallelForFineGrained(files.size(), [&](size_t i) {
+     // To keep memory usage low, we don't want to keep cached DWARFContext, so
+@@ -3448,13 +3699,14 @@
+     chunks[i].compilationUnits = readCuList(dwarf);
+     chunks[i].addressAreas = readAddressAreas(ctx, dwarf, chunks[i].sec);
+     nameAttrs[i] =
+-        readPubNamesAndTypes<ELFT>(ctx, dobj, chunks[i].compilationUnits);
++        readPubNamesAndTypes<ELFT>(ctx, ctx.temp(), scratch[ctx.arenaIndex()].v,
++                                   dobj, chunks[i].compilationUnits);
+   });
+ 
+   auto ret = std::make_unique<GdbIndexSection>(ctx);
+   ret->chunks = std::move(chunks);
+   std::tie(ret->symbols, ret->size) =
+-      createSymbols(ctx, nameAttrs, ret->chunks);
++      createSymbols(ctx, nameAttrs, ret->chunks, ret->cuVectors);
+ 
+   // Count the areas other than the constant pool.
+   ret->size += sizeof(GdbIndexHeader) + ret->computeSymtabSize() * 8;
+@@ -3525,9 +3777,9 @@
+ 
+   // Write the CU vectors.
+   for (GdbSymbol &sym : symbols) {
+-    write32le(buf, sym.cuVector.size());
++    write32le(buf, sym.cuCount);
+     buf += 4;
+-    for (uint32_t val : sym.cuVector) {
++    for (uint32_t val : ArrayRef(cuVectors).slice(sym.cuBegin, sym.cuCount)) {
+       write32le(buf, val);
+       buf += 4;
+     }
+@@ -3894,14 +4146,15 @@
+   llvm::TimeTraceScope timeScope("Split sections");
+   // splitIntoPieces needs to be called on each MergeInputSection
+   // before calling finalizeContents().
+-  parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
++  parallelForEachFineGrained(ctx.objectFiles, [&](ELFFileBase *file) {
++    Arena &arena = ctx.arena();
+     for (InputSectionBase *sec : file->getSections()) {
+       if (!sec)
+         continue;
+       if (auto *s = dyn_cast<MergeInputSection>(sec))
+-        s->splitIntoPieces();
++        s->splitIntoPieces(arena);
+       else if (auto *eh = dyn_cast<EhInputSection>(sec))
+-        eh->split<ELFT>();
++        eh->split<ELFT>(arena);
+     }
+ 
+     // For non-section Defined symbols in merge sections, pre-resolve the piece
+--- a/lld/ELF/SyntheticSections.h
++++ b/lld/ELF/SyntheticSections.h
+@@ -965,9 +965,11 @@
+     SmallVector<CuEntry, 0> compilationUnits;
+   };
+ 
++  // The CU vector of a symbol is cuVectors[cuBegin, cuBegin + cuCount).
+   struct GdbSymbol {
+     llvm::CachedHashStringRef name;
+-    SmallVector<uint32_t, 0> cuVector;
++    uint32_t cuBegin;
++    uint32_t cuCount;
+     uint32_t nameOff;
+     uint32_t cuVectorOff;
+   };
+@@ -996,7 +998,9 @@
+   SmallVector<GdbChunk, 0> chunks;
+ 
+   // A symbol table for this .gdb_index section.
+-  SmallVector<GdbSymbol, 0> symbols;
++  ArenaVector<GdbSymbol> symbols;
++  // The CU vectors of all symbols, concatenated in symbol order.
++  SmallVector<uint32_t, 0> cuVectors;
+ 
+   size_t size;
+ };
+--- a/lld/ELF/Writer.cpp
++++ b/lld/ELF/Writer.cpp
+@@ -455,10 +455,20 @@
+ // - copy eligible symbols to .symTab
+ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
+   llvm::TimeTraceScope timeScope("Add local symbols");
++  // The per-file lists live in temporary storage until the end of the pass.
++  TempScope tempScope(ctx);
+   auto symsVec =
+-      std::make_unique<SmallVector<Symbol *, 0>[]>(ctx.objectFiles.size());
++      std::make_unique<ArenaVector<Symbol *>[]>(ctx.objectFiles.size());
++  struct alignas(64) SecIdxMap {
++    DenseMap<SectionBase *, size_t> m;
++  };
++  auto secIdxMaps = std::make_unique<SecIdxMap[]>(ctx.numArenas);
+   parallelForFineGrained(ctx.objectFiles.size(), [&](size_t i) {
+-    DenseMap<SectionBase *, size_t> sectionIndexMap;
++    size_t tid = ctx.arenaIndex();
++    Arena &temp = ctx.tempArenas[tid];
++    auto &sectionIndexMap = secIdxMaps[tid].m;
++    sectionIndexMap.clear();
++    ArenaVector<Symbol *> syms;
+     for (Symbol *b : ctx.objectFiles[i]->getLocalSymbols()) {
+       assert(b->isLocal() && "should have been caught in initializeSymbols()");
+       auto *dr = dyn_cast<Defined>(b);
+@@ -469,8 +479,9 @@
+         demoteDefined(*dr, sectionIndexMap);
+       else if (ctx.in.symTab && includeInSymtab(ctx, *b) &&
+                shouldKeepInSymtab(ctx, *dr))
+-        symsVec[i].push_back(b);
++        syms.push_back(temp, b);
+     }
++    symsVec[i] = std::move(syms);
+   });
+   for (size_t i = 0, e = ctx.objectFiles.size(); i != e; ++i) {
+     // For -r, synthesize an STT_FILE named after the input file for an input
 --- a/lld/include/lld/Common/BPSectionOrdererBase.inc
 +++ b/lld/include/lld/Common/BPSectionOrdererBase.inc
 @@ -32,10 +32,10 @@
@@ -1603,6 +3143,354 @@
  void checkError(Error e);
  void checkError(ErrorHandler &eh, Error e);
  
+--- a/lld/include/lld/Common/Memory.h
++++ b/lld/include/lld/Common/Memory.h
+@@ -21,7 +21,17 @@
+ #ifndef LLD_COMMON_MEMORY_H
+ #define LLD_COMMON_MEMORY_H
+ 
++#include "llvm/ADT/ArrayRef.h"
++#include "llvm/ADT/SmallVector.h"
+ #include "llvm/Support/Allocator.h"
++#include <algorithm>
++#include <cassert>
++#include <cstring>
++#include <type_traits>
++#include <utility>
++#ifdef EXPENSIVE_CHECKS
++#include <random>
++#endif
+ 
+ namespace lld {
+ // Several functions in this file use thread_local allocators. The use cases
+@@ -72,7 +82,7 @@
+ 
+ // Creates new instances of T off a (almost) contiguous arena/object pool. The
+ // instances are destroyed whenever lldMain() goes out of scope.
+-template <typename T, typename... U> T *make(U &&... args) {
++template <typename T, typename... U> T *make(U &&...args) {
+   return new (getSpecificAllocSingleton<T>().Allocate())
+       T(std::forward<U>(args)...);
+ }
+@@ -84,16 +94,313 @@
+   return instance.alloc;
+ }
+ 
+-// Create a new instance of T off a thread-local SpecificAlloc, used by code
+-// like parallel input section initialization.
++// A bump allocator that frees all its memory at once when destroyed. Unlike
++// BumpPtrAllocator, the most recent allocation can be resized in place, so a
++// vector at the top of the arena grows and shrinks without copying, and
++// release() rolls the arena back to a mark, keeping its slabs for reuse. An
++// Arena is not thread-safe.
++//
++// Under AddressSanitizer, memory that is not allocated or has been released is
++// poisoned, each allocation is followed by a poisoned redzone, and nothing is
++// resized in place, so that growing an ArenaVector always moves it. Accessing
++// memory past an allocation, rolled back by release(), or left behind by a
++// vector that grew is reported like a heap overflow or use after free.
++//
++// Aligned to a cache line so that per-thread arenas in an array do not share
++// one.
++class alignas(64) Arena {
++public:
++  // A position in the arena.
++  struct Mark {
++    size_t numSlabs;
++    char *cur;
++  };
++
++  Arena() = default;
++  Arena(const Arena &) = delete;
++  Arena &operator=(const Arena &) = delete;
++  ~Arena();
++
++  void *allocate(size_t size, size_t align) {
++    // A nonzero size also sends an empty arena (cur == end == nullptr) to the
++    // slow path. Compare as integers: aligning cur may move it past end.
++    assert(size);
++    if (LLVM_ADDRESS_SANITIZER_BUILD)
++      align = std::max<size_t>(align, 8); // the shadow granule
++    uintptr_t p = llvm::alignTo(reinterpret_cast<uintptr_t>(cur), align);
++    if (LLVM_UNLIKELY(p + size + redzone > reinterpret_cast<uintptr_t>(end)))
++      return allocateSlow(size, align);
++    cur = reinterpret_cast<char *>(p + size + redzone);
++    __asan_unpoison_memory_region(reinterpret_cast<void *>(p), size);
++    return reinterpret_cast<void *>(p);
++  }
++
++  // If [p, p+oldSize) is the most recent allocation, resize it to newSize and
++  // return true.
++  bool resizeInPlace(void *p, size_t oldSize, size_t newSize) {
++#if LLVM_ADDRESS_SANITIZER_BUILD || defined(EXPENSIVE_CHECKS)
++    return false;
++#endif
++    // Compare addresses as integers: p may be in another slab.
++    uintptr_t q = reinterpret_cast<uintptr_t>(p);
++    if (!q || q < uintptr_t(begin) || q + oldSize != uintptr_t(cur) ||
++        newSize > uintptr_t(end) - q)
++      return false;
++    cur = static_cast<char *>(p) + newSize;
++    return true;
++  }
++
++  Mark mark() const { return {numSlabs, cur}; }
++  // Free everything allocated after m was taken.
++  void release(Mark m);
++  // Free the slabs that release() kept for reuse.
++  void trim();
++
++private:
++  void *allocateSlow(size_t size, size_t align);
++
++#ifdef EXPENSIVE_CHECKS
++  const size_t redzone =
++      (LLVM_ADDRESS_SANITIZER_BUILD ? 16 : 0) +
++      (([] {
++         static const uint64_t seed = std::random_device{}();
++         return seed;
++       }() ^
++        (reinterpret_cast<uintptr_t>(this) >> 6)) &
++       48);
++#else
++  static constexpr size_t redzone = LLVM_ADDRESS_SANITIZER_BUILD ? 16 : 0;
++#endif
++
++  // The current slab is [begin, end), and slabs[numSlabs - 1] is its record.
++  // Slabs at index numSlabs and above are free for reuse.
++  char *begin = nullptr, *cur = nullptr, *end = nullptr;
++  size_t numSlabs = 0;
++  size_t nextSlabSize = 64 << 10;
++  llvm::SmallVector<std::pair<char *, size_t>, 0> slabs;
++};
++
++// Rolls back an arena when it goes out of scope.
++class ArenaScope {
++  Arena &arena;
++  Arena::Mark m;
++
++public:
++  explicit ArenaScope(Arena &a) : arena(a), m(a.mark()) {}
++  ~ArenaScope() { arena.release(m); }
++};
++
++#ifndef NDEBUG
++// The ArenaVector the calling thread has frozen, and its size at that time.
++inline thread_local const void *frozenArenaVector;
++inline thread_local uint32_t frozenArenaVectorSize;
++#endif
++
++// A vector of trivially copyable elements whose storage comes from an Arena
++// passed to each allocating call. It does not remember the arena, and its
++// destructor is trivial: the storage lives as long as the arena.
++template <class T> class ArenaVector {
++  static_assert(std::is_trivially_copyable_v<T>);
++  T *ptr = nullptr;
++  uint32_t sz = 0, cap = 0;
++
++  void grow(Arena &a, size_t n) {
++    assert(n <= UINT32_MAX);
++    assert(frozenArenaVector != this && "ArenaVector grown while frozen");
++    if (!a.resizeInPlace(ptr, cap * sizeof(T), n * sizeof(T))) {
++      T *p = static_cast<T *>(a.allocate(n * sizeof(T), alignof(T)));
++      if (sz)
++        memcpy(static_cast<void *>(p), ptr, sz * sizeof(T));
++      // Under ASan, make the old storage unaddressable, so that a reference
++      // to an element taken before growth is reported when used. Under
++      // EXPENSIVE_CHECKS without ASan, scribble it with 0xcd.
++#if LLVM_ADDRESS_SANITIZER_BUILD
++      __asan_poison_memory_region(ptr, cap * sizeof(T));
++#elif defined(EXPENSIVE_CHECKS)
++      if (ptr)
++        memset(static_cast<void *>(ptr), 0xcd, cap * sizeof(T));
++#endif
++      ptr = p;
++    }
++    cap = n;
++  }
++
++  // Like SmallVector::growAndPushBack: kept out of line so that push_back's
++  // fast path tail-calls it and needs no stack frame. x may alias an element:
++  // the old storage stays valid after growth, except under ASan, which
++  // poisons it, so x is copied first.
++  using ValueParamT =
++      std::conditional_t<sizeof(T) <= 2 * sizeof(void *), T, const T &>;
++  LLVM_ATTRIBUTE_NOINLINE void growAndPushBack(Arena &a, ValueParamT x) {
++    if (LLVM_ADDRESS_SANITIZER_BUILD) {
++      T copy = x;
++      grow(a);
++      ptr[sz++] = copy;
++      return;
++    }
++    grow(a);
++    ptr[sz++] = x;
++  }
++
++public:
++  using value_type = T;
++  using iterator = T *;
++  using const_iterator = const T *;
++
++  ArenaVector() = default;
++  ArenaVector(ArenaVector &&o) noexcept
++      : ptr(std::exchange(o.ptr, nullptr)), sz(std::exchange(o.sz, 0)),
++        cap(std::exchange(o.cap, 0)) {}
++  ArenaVector &operator=(ArenaVector &&o) noexcept {
++    ptr = std::exchange(o.ptr, nullptr);
++    sz = std::exchange(o.sz, 0);
++    cap = std::exchange(o.cap, 0);
++    return *this;
++  }
++  // Copying a non-empty ArenaVector would alias storage (and under ASan,
++  // growing either copy would poison the other's elements). lld only copies
++  // empty ArenaVectors (e.g. a relocation section's relocations).
++  ArenaVector(const ArenaVector &o) {
++    assert(o.empty() && "copying non-empty ArenaVector aliases storage");
++  }
++  ArenaVector &operator=(const ArenaVector &o) {
++    assert(o.empty() && "copying non-empty ArenaVector aliases storage");
++    ptr = nullptr;
++    sz = cap = 0;
++    return *this;
++  }
++
++  void reserve(Arena &a, size_t n) {
++    if (n > cap)
++      grow(a, n);
++  }
++  void resize_for_overwrite(Arena &a, size_t n) {
++    assert(frozenArenaVector != this && "ArenaVector modified while frozen");
++    reserve(a, n);
++    sz = n;
++  }
++  // Resize, zero-filling new elements.
++  void resize(Arena &a, size_t n) {
++    static_assert(std::is_trivially_default_constructible_v<T>);
++    assert(frozenArenaVector != this && "ArenaVector modified while frozen");
++    reserve(a, n);
++    if (n > sz)
++      memset(static_cast<void *>(ptr + sz), 0, (n - sz) * sizeof(T));
++    sz = n;
++  }
++  // Return unused capacity to the arena if this is its most recent
++  // allocation.
++  void shrinkToFit(Arena &a) {
++    if (a.resizeInPlace(ptr, cap * sizeof(T), sz * sizeof(T))) {
++      cap = sz;
++      if (sz == 0)
++        ptr = nullptr;
++    } else if (LLVM_ADDRESS_SANITIZER_BUILD && sz == 0 && ptr) {
++      __asan_poison_memory_region(ptr, cap * sizeof(T));
++      ptr = nullptr;
++      cap = 0;
++    }
++  }
++  // For a large T appended in a hot loop, check full() and grow out of line,
++  // or reserve first, so the element is never passed to a slow path by
++  // reference and is stored field by field into place instead of through a
++  // stack temporary.
++  bool full() const { return sz == cap; }
++  // Double the capacity, to at least 4.
++  void grow(Arena &a) { grow(a, std::max<size_t>(4, size_t(cap) * 2)); }
++  void pushBackAssumeCapacity(const T &x) {
++    assert(frozenArenaVector != this && "ArenaVector modified while frozen");
++    assert(sz < cap);
++    ptr[sz++] = x;
++  }
++  void push_back(Arena &a, ValueParamT x) {
++    assert(frozenArenaVector != this && "ArenaVector modified while frozen");
++    if (LLVM_UNLIKELY(sz == cap))
++      return growAndPushBack(a, x);
++    ptr[sz++] = x;
++  }
++  template <class... A> void emplace_back(Arena &a, A &&...args) {
++    push_back(a, T(std::forward<A>(args)...));
++  }
++  void clear() {
++    assert(frozenArenaVector != this && "ArenaVector modified while frozen");
++    sz = 0;
++  }
++
++  // Between freeze() and unfreeze(), the calling thread must not change the
++  // vector's size, so that pointers and references to elements stay valid
++  // whether or not capacity happens to suffice. Growth asserts where it
++  // happens; any other size change asserts in unfreeze(). Checked only with
++  // assertions; one frozen vector per thread.
++  void freeze() const {
++#ifndef NDEBUG
++    assert(!frozenArenaVector);
++    frozenArenaVector = this;
++    frozenArenaVectorSize = sz;
++#endif
++  }
++  void unfreeze() const {
++#ifndef NDEBUG
++    assert(frozenArenaVector == this);
++    assert(sz == frozenArenaVectorSize && "ArenaVector resized while frozen");
++    frozenArenaVector = nullptr;
++#endif
++  }
++
++  size_t size() const { return sz; }
++  bool empty() const { return sz == 0; }
++  T *data() { return ptr; }
++  const T *data() const { return ptr; }
++  T *begin() { return ptr; }
++  T *end() { return ptr + sz; }
++  const T *begin() const { return ptr; }
++  const T *end() const { return ptr + sz; }
++  T &operator[](size_t i) {
++    assert(i < sz);
++    return ptr[i];
++  }
++  const T &operator[](size_t i) const {
++    assert(i < sz);
++    return ptr[i];
++  }
++  T &back() {
++    assert(sz);
++    return ptr[sz - 1];
++  }
++  const T &back() const {
++    assert(sz);
++    return ptr[sz - 1];
++  }
++  operator llvm::ArrayRef<T>() const { return {ptr, sz}; }
++  operator llvm::MutableArrayRef<T>() { return {ptr, sz}; }
++};
++
++inline Arena &threadLocalArena() {
++  thread_local Arena a;
++  return a;
++}
++
++// Create a new instance of T off a thread-local arena, used by code like
++// parallel input section initialization.
+ template <typename T, typename... U> T *makeThreadLocal(U &&...args) {
+-  return new (getSpecificAllocSingletonThreadLocal<T>().Allocate())
+-      T(std::forward<U>(args)...);
++  if constexpr (std::is_trivially_destructible_v<T>)
++    return new (threadLocalArena().allocate(sizeof(T), alignof(T)))
++        T(std::forward<U>(args)...);
++  else
++    return new (getSpecificAllocSingletonThreadLocal<T>().Allocate())
++        T(std::forward<U>(args)...);
+ }
+ 
+ template <typename T> T *makeThreadLocalN(size_t n) {
+-  return new (getSpecificAllocSingletonThreadLocal<T>().Allocate(n)) T[n];
++  if constexpr (std::is_trivially_destructible_v<T>) {
++    if (n == 0)
++      return nullptr;
++    return new (threadLocalArena().allocate(n * sizeof(T), alignof(T))) T[n];
++  } else {
++    return new (getSpecificAllocSingletonThreadLocal<T>().Allocate(n)) T[n];
++  }
+ }
++
+ } // namespace lld
+ 
+ #endif
 --- a/lld/tools/lld/lld.cpp
 +++ b/lld/tools/lld/lld.cpp
 @@ -10,18 +10,8 @@

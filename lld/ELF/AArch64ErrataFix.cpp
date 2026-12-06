@@ -570,8 +570,12 @@ static void implementPatch(Ctx &ctx, uint64_t adrpAddr, uint64_t patcheeOffset,
   };
 
   if (relIt != isec->relocs().end()) {
+    // relIt is written after ps->addReloc, which must not grow isec's
+    // relocations.
+    isec->relocations.freeze();
     ps->addReloc({relIt->expr, relIt->type, 0, relIt->addend, relIt->sym});
     *relIt = makeRelToPatch(patcheeOffset, ps->patchSym);
+    isec->relocations.unfreeze();
   } else
     isec->addReloc(makeRelToPatch(patcheeOffset, ps->patchSym));
 }

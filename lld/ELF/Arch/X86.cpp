@@ -180,7 +180,7 @@ template <class RelTy>
 void X86::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
-  sec.relocations.reserve(rels.size());
+  sec.relocations.reserve(ctx.arena(), rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
     const RelTy &rel = *it;

@@ -355,7 +355,7 @@ void RISCV::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
-  sec.relocations.reserve(rels.size());
+  sec.relocations.reserve(ctx.arena(), rels.size());
 
   StringRef vendor;
   for (auto it = rels.begin(); it != rels.end(); ++it) {

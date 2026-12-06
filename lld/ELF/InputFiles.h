@@ -50,9 +50,9 @@ public:
   Ctx &ctx;
 
 protected:
-  std::unique_ptr<Symbol *[]> symbols;
+  ArenaVector<Symbol *> symbols;
   size_t numSymbols = 0;
-  SmallVector<InputSectionBase *, 0> sections;
+  ArenaVector<InputSectionBase *> sections;
 
 public:
   enum Kind : uint8_t {
@@ -87,12 +87,12 @@ public:
   // function on files of other types.
   ArrayRef<Symbol *> getSymbols() const {
     assert(fileKind == BinaryKind || fileKind == ObjKind);
-    return {symbols.get(), numSymbols};
+    return {symbols.data(), numSymbols};
   }
 
   MutableArrayRef<Symbol *> getMutableSymbols() {
     assert(fileKind == BinaryKind || fileKind == ObjKind);
-    return {symbols.get(), numSymbols};
+    return {symbols.data(), numSymbols};
   }
 
   Symbol &getSymbol(uint32_t symbolIndex) const {
@@ -178,14 +178,14 @@ public:
   ArrayRef<Symbol *> getLocalSymbols() {
     if (numSymbols == 0)
       return {};
-    return llvm::ArrayRef(symbols.get() + 1, firstGlobal - 1);
+    return llvm::ArrayRef(symbols.data() + 1, firstGlobal - 1);
   }
   ArrayRef<Symbol *> getGlobalSymbols() {
-    return llvm::ArrayRef(symbols.get() + firstGlobal,
+    return llvm::ArrayRef(symbols.data() + firstGlobal,
                           numSymbols - firstGlobal);
   }
   MutableArrayRef<Symbol *> getMutableGlobalSymbols() {
-    return llvm::MutableArrayRef(symbols.get() + firstGlobal,
+    return llvm::MutableArrayRef(symbols.data() + firstGlobal,
                                      numSymbols - firstGlobal);
   }
 
@@ -317,7 +317,7 @@ private:
 
   // Section indices of kept SHT_GROUP sections, recorded by parse() in
   // ascending order, to be used by the parallel initializeSections().
-  SmallVector<uint32_t, 0> keptGroups;
+  ArenaVector<uint32_t> keptGroups;
 };
 
 // .so file.

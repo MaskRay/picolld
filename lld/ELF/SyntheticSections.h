@@ -965,9 +965,11 @@ public:
     SmallVector<CuEntry, 0> compilationUnits;
   };
 
+  // The CU vector of a symbol is cuVectors[cuBegin, cuBegin + cuCount).
   struct GdbSymbol {
     llvm::CachedHashStringRef name;
-    SmallVector<uint32_t, 0> cuVector;
+    uint32_t cuBegin;
+    uint32_t cuCount;
     uint32_t nameOff;
     uint32_t cuVectorOff;
   };
@@ -996,7 +998,9 @@ private:
   SmallVector<GdbChunk, 0> chunks;
 
   // A symbol table for this .gdb_index section.
-  SmallVector<GdbSymbol, 0> symbols;
+  ArenaVector<GdbSymbol> symbols;
+  // The CU vectors of all symbols, concatenated in symbol order.
+  SmallVector<uint32_t, 0> cuVectors;
 
   size_t size;
 };

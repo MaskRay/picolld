@@ -1117,7 +1117,7 @@ template <class RelTy>
 void PPC64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
-  sec.relocations.reserve(rels.size());
+  sec.relocations.reserve(ctx.arena(), rels.size());
   bool optimizeTlsGdLd =
       !missingTlsGdLdMarker<RelTy>(sec, rels) && !ctx.arg.shared;
   for (auto it = rels.begin(); it != rels.end(); ++it) {

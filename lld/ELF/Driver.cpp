@@ -1638,7 +1638,14 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
     parallel::strategy = hardware_concurrency(16);
   }
   ctx.arg.threadCount = parallel::strategy.compute_thread_count();
-
+  // One arena per executor thread and one for the main thread. With
+  // --threads=1, everything runs on the main thread, so do not start the
+  // executor.
+  ctx.numArenas = 1;
+  if (parallel::strategy.ThreadsRequested != 1)
+    ctx.numArenas += parallel::getThreadCount();
+  ctx.arenas = std::make_unique<Arena[]>(ctx.numArenas);
+  ctx.tempArenas = std::make_unique<Arena[]>(ctx.numArenas);
 
   if (ctx.arg.splitStackAdjustSize < 0)
     ErrAlways(ctx) << "--split-stack-adjust-size: size must be >= 0";
@@ -2644,41 +2651,48 @@ static void readSecurityNotes(Ctx &ctx) {
   for (ELFFileBase *f : ctx.objectFiles) {
     uint32_t features = f->andFeatures;
 
-    reportUnless(ctx.arg.zBtiReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
-        << f << ": " << ctx.arg.zBtiReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
+    if (ctx.arg.zBtiReport != ReportPolicy::None)
+      reportUnless(ctx.arg.zBtiReport,
+                   features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
+          << f << ": " << ctx.arg.zBtiReportSource
+          << ": file does not have "
+             "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
 
-    reportUnless(ctx.arg.zGcsReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-        << f << ": " << ctx.arg.zGcsReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
+    if (ctx.arg.zGcsReport != ReportPolicy::None)
+      reportUnless(ctx.arg.zGcsReport,
+                   features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
+          << f << ": " << ctx.arg.zGcsReportSource
+          << ": file does not have "
+             "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
 
-    reportUnless(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_IBT property";
+    if (ctx.arg.zCetReport != ReportPolicy::None) {
+      reportUnless(ctx.arg.zCetReport,
+                   features & GNU_PROPERTY_X86_FEATURE_1_IBT)
+          << f
+          << ": -z cet-report: file does not have "
+             "GNU_PROPERTY_X86_FEATURE_1_IBT property";
 
-    reportUnless(ctx.arg.zCetReport,
-                 features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
+      reportUnless(ctx.arg.zCetReport,
+                   features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
+          << f
+          << ": -z cet-report: file does not have "
+             "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
+    }
 
     if (ctx.arg.emachine == EM_RISCV) {
-      reportUnless(ctx.arg.zZicfilpUnlabeledReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
-          << f
-          << ": -z zicfilp-unlabeled-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
+      if (ctx.arg.zZicfilpUnlabeledReport != ReportPolicy::None)
+        reportUnless(ctx.arg.zZicfilpUnlabeledReport,
+                     features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
+            << f
+            << ": -z zicfilp-unlabeled-report: file does not have "
+               "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
 
-      reportUnless(ctx.arg.zZicfilpFuncSigReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
-          << f
-          << ": -z zicfilp-func-sig-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
+      if (ctx.arg.zZicfilpFuncSigReport != ReportPolicy::None)
+        reportUnless(ctx.arg.zZicfilpFuncSigReport,
+                     features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
+            << f
+            << ": -z zicfilp-func-sig-report: file does not have "
+               "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
 
       if ((features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED) &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
